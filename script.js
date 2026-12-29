@@ -13,7 +13,16 @@ const resumeButton = document.getElementById("resumeButton");
 const pauseButton = document.getElementById("pauseButton");
 
 const keys = new Set();
-const player = { x: 0, y: 0, radius: 16, speed: 270, trail: [] };
+const player = {
+  x: 0,
+  y: 0,
+  radius: 14,
+  speed: 270,
+  facing: -Math.PI / 2,
+  jumpTime: 0,
+  jumpCooldown: 0,
+  trail: []
+};
 const hazards = [];
 const particles = [];
 let orbs = [];
@@ -82,6 +91,13 @@ function togglePause() {
     pauseButton.textContent = "II";
     lastTime = performance.now();
   }
+}
+
+function jump() {
+  if (state !== "playing" || player.jumpCooldown > 0) return;
+  player.jumpTime = 0.72;
+  player.jumpCooldown = 1.05;
+  burst(player.x, player.y, "#66dbe2", 7);
 }
 
 function endGame() {
@@ -161,8 +177,14 @@ function update(dt) {
 
   player.x += dx * player.speed * dt;
   player.y += dy * player.speed * dt;
+  if (dx || dy) player.facing = Math.atan2(dy, dx);
   player.x = Math.max(player.radius, Math.min(rect.width - player.radius, player.x));
   player.y = Math.max(player.radius, Math.min(rect.height - player.radius, player.y));
+  player.jumpCooldown = Math.max(0, player.jumpCooldown - dt);
+  if (player.jumpTime > 0) {
+    player.jumpTime = Math.max(0, player.jumpTime - dt);
+    if (player.jumpTime === 0) burst(player.x, player.y, "#8de9df", 5);
+  }
 
   player.trail.unshift({ x: player.x, y: player.y });
   if (player.trail.length > 12) player.trail.pop();
@@ -180,7 +202,7 @@ function update(dt) {
     hazard.rotation += dt * 1.8;
 
     const distance = Math.hypot(hazard.x - player.x, hazard.y - player.y);
-    if (distance < hazard.radius + player.radius - 4) {
+    if (player.jumpTime <= 0 && distance < hazard.radius + player.radius - 4) {
       burst(player.x, player.y, "#ff6b45", 28);
       endGame();
       return;
@@ -476,17 +498,62 @@ function draw() {
   }
   ctx.globalAlpha = 1;
 
+  const jumpProgress = player.jumpTime > 0 ? 1 - player.jumpTime / 0.72 : 0;
+  const jumpHeight = player.jumpTime > 0 ? Math.sin(jumpProgress * Math.PI) * 34 : 0;
+  const shadowScale = 1 + jumpHeight / 35;
+
   ctx.save();
-  ctx.translate(player.x, player.y);
-  ctx.shadowColor = "#66dbe2";
-  ctx.shadowBlur = 16;
-  ctx.fillStyle = "#66dbe2";
+  ctx.translate(player.x, player.y + 3);
+  ctx.scale(shadowScale, 1);
+  ctx.fillStyle = `rgba(2, 12, 17, ${0.38 - jumpHeight / 150})`;
   ctx.beginPath();
-  ctx.moveTo(player.radius + 4, 0);
-  ctx.lineTo(-player.radius, -player.radius * 0.75);
-  ctx.lineTo(-player.radius * 0.55, 0);
-  ctx.lineTo(-player.radius, player.radius * 0.75);
-  ctx.closePath();
+  ctx.ellipse(0, 0, 13, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(player.x, player.y - jumpHeight);
+  ctx.rotate(player.facing + Math.PI / 2);
+
+  // Backpack and boots sit behind the high-visibility work jacket.
+  ctx.fillStyle = "#354b50";
+  ctx.beginPath();
+  ctx.roundRect(-8, -1, 16, 11, 4);
+  ctx.fill();
+  ctx.fillStyle = "#17262b";
+  ctx.beginPath();
+  ctx.roundRect(-7, 7, 5, 6, 2);
+  ctx.roundRect(2, 7, 5, 6, 2);
+  ctx.fill();
+
+  ctx.shadowColor = "#66dbe2";
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = "#dca64f";
+  ctx.beginPath();
+  ctx.roundRect(-7, -3, 14, 14, 5);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#f4d781";
+  ctx.fillRect(-6, 2, 12, 2);
+  ctx.fillStyle = "#e9c56c";
+  ctx.beginPath();
+  ctx.arc(0, -9, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Hard hat brim, lamp, and small side-lit gloves make the silhouette readable.
+  ctx.fillStyle = "#f3bb52";
+  ctx.beginPath();
+  ctx.ellipse(0, -11, 7, 4.5, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(-8, -11, 16, 2);
+  ctx.fillStyle = "#fff0b0";
+  ctx.beginPath();
+  ctx.arc(0, -14, 1.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#e5bd75";
+  ctx.beginPath();
+  ctx.arc(-9, 3, 2.5, 0, Math.PI * 2);
+  ctx.arc(9, 3, 2.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -505,7 +572,9 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
   }
   if (key === " ") {
-    if (state === "playing" || state === "paused") togglePause();
+    if (!event.repeat) jump();
+  } else if (key === "p") {
+    togglePause();
   } else {
     keys.add(key);
   }
@@ -530,6 +599,11 @@ document.querySelectorAll("[data-key]").forEach((button) => {
   button.addEventListener("pointerup", release);
   button.addEventListener("pointerleave", release);
   button.addEventListener("pointercancel", release);
+});
+
+document.querySelector('[data-action="jump"]').addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  jump();
 });
 
 startButton.addEventListener("click", startGame);

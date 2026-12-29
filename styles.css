@@ -234,6 +234,16 @@ h2 {
   touch-action: none;
 }
 
+.mobile-controls button[data-action="jump"] {
+  width: 58px;
+  border-radius: 22px;
+  color: #10191c;
+  border-color: var(--lime);
+  background: var(--lime);
+  font: 700 10px "DM Mono", monospace;
+  letter-spacing: 0.06em;
+}
+
 @media (max-width: 700px), (pointer: coarse) {
   body {
     overflow: hidden;
@@ -259,7 +269,9 @@ h2 {
   }
 
   .mobile-controls {
+    width: calc(100% - 24px);
     display: flex;
+    justify-content: center;
   }
 
   .overlay-panel {
