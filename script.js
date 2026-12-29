@@ -58,6 +58,7 @@ let stage5Elapsed = 0;
 let stage6Elapsed = 0;
 let stage7Elapsed = 0;
 let stage8Elapsed = 0;
+let stage9Elapsed = 0;
 let tempoShiftTimer = 0;
 let stageTempoIndex = 0;
 let electricCycle = -1;
@@ -67,6 +68,7 @@ const electricStageTempos = [90, 64, 82, 72, 96, 58];
 const tunnelStageTempos = [80, 66, 92, 72, 86, 60];
 const shadowStageTempos = [84, 66, 94, 72, 88, 60];
 const torqueStormTempos = [96, 60, 88, 68, 92, 74];
+const mechanicalChaosTempos = [96, 60, 88, 66, 94, 72, 82];
 let spawnTimer = 0;
 let lastTime = performance.now();
 
@@ -271,6 +273,28 @@ function enterTorqueStormStage() {
   updateTempoFeedback();
 }
 
+function getChaosChaseSpeed() {
+  return Math.min(245, 125 + stage9Elapsed * 1.7);
+}
+
+function enterMechanicalChaosStage() {
+  stage = 9;
+  stage9Elapsed = 0;
+  tempoShiftTimer = 4.5;
+  stageTempoIndex = 0;
+  targetTempo = mechanicalChaosTempos[0];
+  tempoBonusEarned = false;
+  spawnTimer = 1.1;
+  tempoStageLabel.textContent = "STAGE 09 · MECHANICAL CHAOS";
+  stageMetricLabel.textContent = "HAZARD MIX";
+  targetTempoValue.textContent = targetTempo;
+  stageBannerTitle.textContent = "MECHANICAL CHAOS";
+  stageBannerMessage.textContent = "Shadows, chasers, torque, and backspin overlap. Match the shifting beat and keep moving.";
+  stageBanner.classList.remove("hidden");
+  stageBannerTime = 6;
+  updateTempoFeedback();
+}
+
 function resizeCanvas() {
   const rect = canvas.getBoundingClientRect();
   const ratio = window.devicePixelRatio || 1;
@@ -379,6 +403,7 @@ function resetGame() {
   stage6Elapsed = 0;
   stage7Elapsed = 0;
   stage8Elapsed = 0;
+  stage9Elapsed = 0;
   tempoShiftTimer = 0;
   stageTempoIndex = 0;
   electricCycle = -1;
@@ -460,7 +485,7 @@ function spawnHazard() {
   const rect = canvas.getBoundingClientRect();
   if (stage >= 2) {
     const roll = Math.random();
-    if (stage === 8 && roll < 0.72) {
+    if ((stage === 8 && roll < 0.72) || (stage === 9 && roll < 0.22)) {
       const side = Math.floor(Math.random() * 3);
       const radius = 22;
       let x, y;
@@ -468,7 +493,9 @@ function spawnHazard() {
       if (side === 1) { x = rect.width - radius; y = randomHazardY(rect.height); }
       if (side === 2) { x = Math.random() * rect.width; y = radius; }
       const angle = Math.atan2(player.y - y, player.x - x);
-      const speed = getBackspinSpeed();
+      const speed = stage === 9
+        ? Math.min(280, 180 + stage9Elapsed * 1.1)
+        : getBackspinSpeed();
       hazards.push({
         type: "backspin",
         phase: "warning",
@@ -483,7 +510,8 @@ function spawnHazard() {
       return;
     }
 
-    if (stage === 7 && roll < 0.56) {
+    if ((stage === 7 && roll < 0.56) ||
+        (stage === 9 && roll >= 0.22 && roll < 0.43)) {
       const side = Math.floor(Math.random() * 3);
       const radius = 18;
       let x, y;
@@ -491,7 +519,7 @@ function spawnHazard() {
       if (side === 1) { x = rect.width - radius; y = randomHazardY(rect.height); }
       if (side === 2) { x = Math.random() * rect.width; y = radius; }
       const angle = Math.atan2(player.y - y, player.x - x);
-      const speed = getShadowChaseSpeed();
+      const speed = stage === 9 ? getChaosChaseSpeed() : getShadowChaseSpeed();
       hazards.push({
         type: "chaser",
         phase: "warning",
@@ -504,7 +532,8 @@ function spawnHazard() {
       return;
     }
 
-    if (roll < 0.3) {
+    if ((stage === 9 && roll >= 0.43 && roll < 0.65) ||
+        (stage !== 9 && roll < 0.3)) {
       hazards.push({
         type: "shadow",
         phase: "warning",
@@ -520,7 +549,8 @@ function spawnHazard() {
       return;
     }
 
-    if (roll < 0.58) {
+    if ((stage === 9 && roll >= 0.65 && roll < 0.88) ||
+        (stage !== 9 && roll < 0.58)) {
       const side = Math.floor(Math.random() * (stage >= 3 ? 3 : 4));
       const radius = 20;
       let x, y;
@@ -529,7 +559,9 @@ function spawnHazard() {
       if (side === 2) { x = Math.random() * rect.width; y = -radius; }
       if (side === 3) { x = Math.random() * rect.width; y = rect.height + radius; }
       const angle = Math.atan2(player.y - y, player.x - x);
-      const speed = 145 + Math.random() * 38;
+      const speed = stage === 9
+        ? Math.min(230, 145 + Math.random() * 38 + stage9Elapsed * 0.35)
+        : 145 + Math.random() * 38;
       hazards.push({
         type: "torque",
         phase: "warning",
@@ -590,6 +622,7 @@ function update(dt) {
   else if (stage === 5 && stage5Elapsed >= 40) enterFloodedTunnelStage();
   else if (stage === 6 && stage6Elapsed >= 35) enterShadowChaseStage();
   else if (stage === 7 && stage7Elapsed >= 40) enterTorqueStormStage();
+  else if (stage === 8 && stage8Elapsed >= 40) enterMechanicalChaosStage();
   if (stage === 3) {
     stage3Elapsed += dt;
     tempoShiftTimer -= dt;
@@ -687,6 +720,21 @@ function update(dt) {
       updateTempoFeedback();
     }
     stageMetricLabel.textContent = `SPIKES ${Math.ceil(spawnTimer)}s`;
+  } else if (stage === 9) {
+    stage9Elapsed += dt;
+    tempoShiftTimer -= dt;
+    if (tempoShiftTimer <= 0) {
+      stageTempoIndex = (stageTempoIndex + 1) % mechanicalChaosTempos.length;
+      targetTempo = mechanicalChaosTempos[stageTempoIndex];
+      targetTempoValue.textContent = targetTempo;
+      stageBannerTitle.textContent = "CHAOS TEMPO SHIFT";
+      stageBannerMessage.textContent = `New target ${targetTempo} BPM. Multiple systems are out of sync.`;
+      stageBanner.classList.remove("hidden");
+      stageBannerTime = 3;
+      tempoShiftTimer = 4.5;
+      updateTempoFeedback();
+    }
+    stageMetricLabel.textContent = `MIX ${Math.ceil(tempoShiftTimer)}s`;
   }
   if (stageBannerTime > 0) {
     stageBannerTime -= dt;
@@ -700,13 +748,19 @@ function update(dt) {
     platform.previousY = platform.y;
     const tempoFactor = stage >= 3 ? getLiveTempo() / 78 : 1;
     platform.motionPhase += dt * platform.cadence * tempoFactor;
-    const shake = stage === 4 ? Math.sin(stage4Elapsed * 9 + platform.phase) *
-      (3 + 5 * (0.5 + 0.5 * Math.sin(stage4Elapsed * 1.7))) : 0;
-    platform.surge = stage === 4 && Math.sin(stage4Elapsed * 1.7 + platform.phase) > 0.45;
+    const shake = stage === 4
+      ? Math.sin(stage4Elapsed * 9 + platform.phase) *
+        (3 + 5 * (0.5 + 0.5 * Math.sin(stage4Elapsed * 1.7)))
+      : stage === 9
+        ? Math.sin(stage9Elapsed * 11 + platform.phase) * (4 + 3 * Math.sin(stage9Elapsed * 2.3))
+        : 0;
+    platform.surge = (stage === 4 && Math.sin(stage4Elapsed * 1.7 + platform.phase) > 0.45) ||
+      (stage === 9 && Math.sin(stage9Elapsed * 2.3 + platform.phase) > 0.2);
     platform.x = platform.baseX + Math.sin(platform.motionPhase) * platform.amplitude + shake;
     platform.y = platform.baseY -
       (stage >= 3 ? Math.min(stage3Elapsed, 70) * rect.height * platform.riseRate : 0) +
-      (stage === 4 ? Math.sin(stage4Elapsed * 8 + platform.phase) * 4 : 0);
+      (stage === 4 ? Math.sin(stage4Elapsed * 8 + platform.phase) * 4 : 0) +
+      (stage === 9 ? Math.sin(stage9Elapsed * 7 + platform.phase) * 5 : 0);
   }
 
   if (player.standingPlatformId !== null) {
@@ -807,6 +861,9 @@ function update(dt) {
       spawnTimer = Math.max(0.7, 1.6 - stage7Elapsed * 0.012);
     } else if (stage === 8) {
       spawnTimer = Math.max(0.48, 1.15 - stage8Elapsed * 0.01);
+    } else if (stage === 9) {
+      if (Math.random() < 0.45) spawnHazard();
+      spawnTimer = Math.max(0.72, 1.1 - stage9Elapsed * 0.006);
     } else {
       spawnTimer = Math.max(1.25, 2.4 - elapsed * 0.006);
     }
@@ -1171,6 +1228,8 @@ function drawBackground(rect) {
     ? elapsed * 0.42 + Math.sin(stage4Elapsed * 3.4) * 0.2 + Math.sin(stage4Elapsed * 8) * 0.04
     : stage === 8
       ? elapsed * 0.42 - stage8Elapsed * 2.4 + Math.sin(stage8Elapsed * 8) * 0.08
+      : stage === 9
+        ? elapsed * 0.42 - stage9Elapsed * (2.1 + Math.sin(stage9Elapsed * 2.7) * 0.4)
       : elapsed * 0.42;
   ctx.save();
   ctx.rotate(flywheelSpin);
@@ -1470,6 +1529,16 @@ function draw() {
     stormVeil.addColorStop(0, "rgba(112, 42, 38, 0.02)");
     stormVeil.addColorStop(1, "rgba(112, 42, 38, 0.28)");
     ctx.fillStyle = stormVeil;
+    ctx.fillRect(0, 0, rect.width, rect.height);
+  } else if (stage === 9) {
+    const chaosPulse = 0.16 + Math.sin(stage9Elapsed * 4) * 0.04;
+    const chaosVeil = ctx.createRadialGradient(
+      rect.width * 0.5, rect.height * 0.48, rect.width * 0.06,
+      rect.width * 0.5, rect.height * 0.48, rect.width * 0.76
+    );
+    chaosVeil.addColorStop(0, "rgba(140, 94, 36, 0.01)");
+    chaosVeil.addColorStop(1, `rgba(140, 94, 36, ${chaosPulse})`);
+    ctx.fillStyle = chaosVeil;
     ctx.fillRect(0, 0, rect.width, rect.height);
   }
 
