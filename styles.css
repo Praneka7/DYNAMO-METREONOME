@@ -151,6 +151,16 @@ canvas {
   pointer-events: none;
 }
 
+.game-card.start-screen .hud,
+.game-card.start-screen .tempo-panel {
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.tempo-panel {
+  transition: opacity 180ms ease;
+}
+
 .hud-item {
   display: flex;
   flex-direction: column;
@@ -635,5 +645,27 @@ h2 {
 
   h1 {
     font-size: 64px;
+  }
+}
+
+@media (min-width: 701px) and (max-height: 640px) {
+  .game-shell {
+    width: min(94vw, 980px, calc((100vh - 60px) * 900 / 520));
+  }
+
+  .topbar {
+    height: 46px;
+  }
+
+  h1.level-title {
+    font-size: clamp(48px, 6vw, 60px);
+  }
+
+  .instructions {
+    margin: 14px 0;
+  }
+
+  .level-picker {
+    margin-bottom: 10px;
   }
 }

@@ -1,5 +1,7 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
+const gameCard = canvas.closest(".game-card");
+gameCard.classList.add("start-screen");
 
 const scoreValue = document.getElementById("scoreValue");
 const bestValue = document.getElementById("bestValue");
@@ -315,12 +317,13 @@ function getElectricState() {
   const cycleDuration = 10;
   const electricElapsed = stage === 10 ? stage10Elapsed : stage5Elapsed;
   const phase = electricElapsed % cycleDuration;
+  const cycle = Math.floor(electricElapsed / cycleDuration);
   return {
-    cycle: Math.floor(electricElapsed / cycleDuration),
+    cycle,
     phase,
     warning: phase < 7,
     active: phase >= 7 && phase < 9,
-    platformIndex: Math.floor(electricElapsed / cycleDuration) % 3,
+    platformIndex: ((cycle % 3) + 3) % 3,
     countdown: phase < 7 ? 7 - phase : phase < 9 ? 9 - phase : cycleDuration - phase
   };
 }
@@ -643,6 +646,8 @@ function resetGame() {
   player.verticalVelocity = 0;
   player.grounded = true;
   player.standingPlatformId = null;
+  player.moving = false;
+  player.stepPhase = 0;
   player.trail = [];
   playerHistory.length = 0;
   hazards.length = 0;
@@ -705,8 +710,19 @@ function startSelectedLevel(levelNumber) {
   stage8Elapsed = levelNumber >= 9 ? 40 : 0;
   stage9Elapsed = levelNumber >= 10 ? 45 : 0;
   playerHistory.length = 0;
-  playerHistory.push({ x: player.x, y: player.y, time: elapsed });
   setupPlatforms(canvas.getBoundingClientRect());
+  if (levelNumber >= 4) {
+    const startingPlatform = platforms.find((platform) => platform.id === 0);
+    if (startingPlatform) {
+      player.x = startingPlatform.x;
+      player.y = startingPlatform.y;
+      player.z = startingPlatform.elevation;
+      player.verticalVelocity = 0;
+      player.grounded = true;
+      player.standingPlatformId = startingPlatform.id;
+    }
+  }
+  playerHistory.push({ x: player.x, y: player.y, time: elapsed });
   updateSurvivalProgress();
 }
 
@@ -715,6 +731,7 @@ function startGame() {
   resetGame();
   if (levelToStart > 1) startSelectedLevel(levelToStart);
   state = "playing";
+  gameCard.classList.remove("start-screen");
   startOverlay.classList.add("hidden");
   gameOverOverlay.classList.add("hidden");
   gameOverOverlay.classList.remove("victory");
@@ -1885,6 +1902,16 @@ function drawElectricSurge(rect) {
   const surgeElapsed = stage === 10 ? stage10Elapsed : stage5Elapsed;
   const electric = getElectricState();
   const safePlatform = platforms[electric.platformIndex];
+  if (!safePlatform) {
+    console.error("Electric safe lift is missing.", {
+      stage,
+      platformIndex: electric.platformIndex,
+      platformCount: platforms.length,
+      stage5Elapsed,
+      stage10Elapsed
+    });
+    return;
+  }
   const safeRadius = Math.min(safePlatform.width * 0.42, 70);
   const active = electric.active;
   const boltPaths = [
@@ -2254,7 +2281,7 @@ function draw() {
 }
 
 function loop(now) {
-  const dt = Math.min((now - lastTime) / 1000, 0.033);
+  const dt = Math.max(0, Math.min((now - lastTime) / 1000, 0.033));
   lastTime = now;
   if (state === "playing") update(dt);
   draw();
@@ -2312,6 +2339,7 @@ levelPickerSelect.addEventListener("change", () => {
 });
 levelSelectButton.addEventListener("click", () => {
   state = "start";
+  gameCard.classList.add("start-screen");
   gameOverOverlay.classList.add("hidden");
   gameOverOverlay.classList.remove("victory");
   startOverlay.classList.remove("hidden");
