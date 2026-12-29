@@ -39,7 +39,7 @@
 
       <div id="tempoPanel" class="tempo-panel" aria-live="polite">
         <div class="tempo-kicker">
-          <span>STAGE 01 · CALM TURBINE</span>
+          <span id="tempoStageLabel">STAGE 01 · CALM TURBINE</span>
           <span>WINDOW ±4 BPM</span>
         </div>
         <div class="tempo-values">
@@ -54,6 +54,11 @@
           </div>
         </div>
         <p id="tempoFeedback">Slide the pendulum weight to match.</p>
+      </div>
+
+      <div id="stageBanner" class="stage-banner hidden" role="status">
+        <strong id="stageBannerTitle">NODE ARRAY ONLINE</strong>
+        <span id="stageBannerMessage">Watch for shadow zones and torque charge warnings.</span>
       </div>
 
       <div id="startOverlay" class="overlay">

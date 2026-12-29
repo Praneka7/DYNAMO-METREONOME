@@ -18,6 +18,10 @@ const targetTempoValue = document.getElementById("targetTempo");
 const currentTempoValue = document.getElementById("currentTempo");
 const tempoFeedback = document.getElementById("tempoFeedback");
 const tempoBeat = document.getElementById("tempoBeat");
+const tempoStageLabel = document.getElementById("tempoStageLabel");
+const stageBanner = document.getElementById("stageBanner");
+const stageBannerTitle = document.getElementById("stageBannerTitle");
+const stageBannerMessage = document.getElementById("stageBannerMessage");
 
 const keys = new Set();
 const player = {
@@ -42,8 +46,10 @@ let score = 0;
 let best = Number(localStorage.getItem("neonDriftBest") || 0);
 let elapsed = 0;
 let pendulumWeight = Number(weightSlider.value);
-const targetTempo = 78;
+let targetTempo = 78;
 let tempoBonusEarned = false;
+let stage = 1;
+let stageBannerTime = 0;
 let spawnTimer = 0;
 let lastTime = performance.now();
 
@@ -84,6 +90,20 @@ function updateTempoFeedback() {
     tempoPanel.classList.add("fast");
     tempoFeedback.textContent = "FAST · SLIDE WEIGHT OUTWARD";
   }
+}
+
+function enterMultiNodeStage() {
+  stage = 2;
+  targetTempo = 84;
+  tempoBonusEarned = false;
+  spawnTimer = 2.2;
+  tempoStageLabel.textContent = "STAGE 02 · MULTI NODE";
+  targetTempoValue.textContent = targetTempo;
+  stageBannerTitle.textContent = "MULTI-NODE ARRAY ONLINE";
+  stageBannerMessage.textContent = "Shadow zones charge before striking. Jump or move clear of torque spikes.";
+  stageBanner.classList.remove("hidden");
+  stageBannerTime = 5;
+  updateTempoFeedback();
 }
 
 function resizeCanvas() {
@@ -148,6 +168,12 @@ function resetGame() {
   orbs = [];
   score = 0;
   tempoBonusEarned = false;
+  stage = 1;
+  targetTempo = 78;
+  tempoStageLabel.textContent = "STAGE 01 · CALM TURBINE";
+  targetTempoValue.textContent = targetTempo;
+  stageBanner.classList.add("hidden");
+  stageBannerTime = 0;
   elapsed = 0;
   spawnTimer = 8;
   scoreValue.textContent = "0000";
@@ -210,6 +236,45 @@ function spawnOrb() {
 
 function spawnHazard() {
   const rect = canvas.getBoundingClientRect();
+  if (stage === 2) {
+    const roll = Math.random();
+    if (roll < 0.3) {
+      hazards.push({
+        type: "shadow",
+        phase: "warning",
+        x: rect.width * (0.18 + Math.random() * 0.64),
+        y: rect.height * (0.3 + Math.random() * 0.36),
+        radius: 34 + Math.random() * 18,
+        warning: 1.15,
+        life: 2.25,
+        rotation: 0
+      });
+      return;
+    }
+
+    if (roll < 0.58) {
+      const side = Math.floor(Math.random() * 4);
+      const radius = 20;
+      let x, y;
+      if (side === 0) { x = -radius; y = Math.random() * rect.height; }
+      if (side === 1) { x = rect.width + radius; y = Math.random() * rect.height; }
+      if (side === 2) { x = Math.random() * rect.width; y = -radius; }
+      if (side === 3) { x = Math.random() * rect.width; y = rect.height + radius; }
+      const angle = Math.atan2(player.y - y, player.x - x);
+      const speed = 145 + Math.random() * 38;
+      hazards.push({
+        type: "torque",
+        phase: "warning",
+        x, y, radius,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        warning: 0.7,
+        rotation: Math.random() * Math.PI
+      });
+      return;
+    }
+  }
+
   const side = Math.floor(Math.random() * 4);
   const radius = 14 + Math.random() * 16;
   let x, y;
@@ -220,8 +285,11 @@ function spawnHazard() {
   if (side === 3) { x = Math.random() * rect.width; y = rect.height + radius; }
 
   const angle = Math.atan2(player.y - y, player.x - x);
-  const speed = Math.min(82, 38 + elapsed * 0.22 + Math.random() * 16);
+  const speed = stage === 1
+    ? Math.min(82, 38 + elapsed * 0.22 + Math.random() * 16)
+    : Math.min(112, 62 + elapsed * 0.18 + Math.random() * 20);
   hazards.push({
+    type: "debris",
     x, y, radius,
     vx: Math.cos(angle) * speed,
     vy: Math.sin(angle) * speed,
@@ -247,6 +315,11 @@ function burst(x, y, color, count = 12) {
 function update(dt) {
   const rect = canvas.getBoundingClientRect();
   elapsed += dt;
+  if (stage === 1 && elapsed >= 30) enterMultiNodeStage();
+  if (stageBannerTime > 0) {
+    stageBannerTime -= dt;
+    if (stageBannerTime <= 0) stageBanner.classList.add("hidden");
+  }
   score += dt * 10;
   scoreValue.textContent = formatScore(score);
 
@@ -323,11 +396,39 @@ function update(dt) {
   spawnTimer -= dt;
   if (spawnTimer <= 0) {
     spawnHazard();
-    spawnTimer = Math.max(1.8, 3.2 - elapsed * 0.008);
+    spawnTimer = stage === 1
+      ? Math.max(1.8, 3.2 - elapsed * 0.008)
+      : Math.max(1.25, 2.4 - elapsed * 0.006);
   }
 
   for (let i = hazards.length - 1; i >= 0; i--) {
     const hazard = hazards[i];
+    if (hazard.type === "shadow") {
+      if (hazard.phase === "warning") {
+        hazard.warning -= dt;
+        if (hazard.warning <= 0) hazard.phase = "active";
+      } else {
+        hazard.life -= dt;
+        if (hazard.life <= 0) {
+          hazards.splice(i, 1);
+          continue;
+        }
+        if (player.z < 18 &&
+            Math.hypot(hazard.x - player.x, hazard.y - player.y) < hazard.radius + player.radius) {
+          burst(player.x, player.y, "#a783db", 28);
+          endGame();
+          return;
+        }
+      }
+      continue;
+    }
+
+    if (hazard.type === "torque" && hazard.phase === "warning") {
+      hazard.warning -= dt;
+      if (hazard.warning > 0) continue;
+      hazard.phase = "active";
+    }
+
     hazard.x += hazard.vx * dt;
     hazard.y += hazard.vy * dt;
     hazard.rotation += dt * 1.8;
@@ -511,8 +612,32 @@ function drawBackground(rect) {
     ctx.restore();
   };
 
+  if (stage === 2) {
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#101b20";
+    ctx.lineWidth = 18 * scale;
+    ctx.beginPath();
+    ctx.moveTo(width * 0.235, height * 0.45);
+    ctx.lineTo(width * 0.5, height * 0.56);
+    ctx.lineTo(width * 0.765, height * 0.45);
+    ctx.stroke();
+    ctx.strokeStyle = "#58787a";
+    ctx.lineWidth = 7 * scale;
+    ctx.stroke();
+    ctx.setLineDash([12 * scale, 10 * scale]);
+    ctx.lineDashOffset = -elapsed * 22 * scale;
+    ctx.strokeStyle = "rgba(102, 219, 226, 0.9)";
+    ctx.lineWidth = 2 * scale;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+  }
+
   drawTurbine(width * 0.235, height * 0.45, Math.min(width * 0.072, height * 0.13), elapsed * 0.75);
   drawTurbine(width * 0.765, height * 0.45, Math.min(width * 0.072, height * 0.13), -elapsed * 0.62);
+  if (stage === 2) {
+    drawTurbine(width * 0.5, height * 0.56, Math.min(width * 0.05, height * 0.1), elapsed * 1.08);
+  }
 
   const wheelX = width * 0.5;
   const wheelY = height * 0.345;
@@ -776,21 +901,77 @@ function draw() {
   for (const hazard of hazards) {
     ctx.save();
     ctx.translate(hazard.x, hazard.y);
+
+    if (hazard.type === "shadow") {
+      const pulse = 1 + Math.sin(elapsed * 9) * 0.06;
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = hazard.phase === "warning"
+        ? "rgba(25, 16, 43, 0.38)"
+        : "rgba(23, 12, 39, 0.82)";
+      ctx.shadowColor = hazard.phase === "warning" ? "#8d6bbd" : "#c15bf1";
+      ctx.shadowBlur = hazard.phase === "warning" ? 9 : 22;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, hazard.radius, hazard.radius * 0.58, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = hazard.phase === "warning"
+        ? "rgba(243, 187, 82, 0.9)"
+        : "rgba(193, 91, 241, 0.88)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash(hazard.phase === "warning" ? [5, 4] : []);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, hazard.radius * 0.84, hazard.radius * 0.48, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#edf1d8";
+      ctx.font = '8px "DM Mono", monospace';
+      ctx.textAlign = "center";
+      ctx.fillText(hazard.phase === "warning" ? "SHADOW CHARGING" : "SHADOW", 0, 3);
+      ctx.restore();
+      continue;
+    }
+
+    if (hazard.type === "torque" && hazard.phase === "warning") {
+      const angle = Math.atan2(hazard.vy, hazard.vx);
+      ctx.rotate(angle);
+      ctx.strokeStyle = "rgba(255, 112, 77, 0.72)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(-hazard.x, 0);
+      ctx.lineTo(-hazard.x + canvas.getBoundingClientRect().width + 120, 0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.rotate(-angle);
+    }
+
     ctx.rotate(hazard.rotation);
     ctx.shadowColor = "#ff6b45";
-    ctx.shadowBlur = 14;
-    ctx.fillStyle = "#ff6b45";
+    ctx.shadowBlur = hazard.type === "torque" ? 22 : 14;
+    ctx.fillStyle = hazard.type === "torque" ? "#f3bb52" : "#ff6b45";
     ctx.beginPath();
-    const sides = 6;
-    for (let i = 0; i < sides; i++) {
-      const angle = i / sides * Math.PI * 2;
-      const x = Math.cos(angle) * hazard.radius;
-      const y = Math.sin(angle) * hazard.radius;
+    const points = hazard.type === "torque" ? 16 : 6;
+    for (let i = 0; i < points; i++) {
+      const angle = i / points * Math.PI * 2;
+      const pointRadius = hazard.type === "torque" && i % 2 === 0
+        ? hazard.radius * 1.45
+        : hazard.radius * 0.72;
+      const x = Math.cos(angle) * pointRadius;
+      const y = Math.sin(angle) * pointRadius;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
     ctx.closePath();
     ctx.fill();
+    if (hazard.type === "torque") {
+      ctx.strokeStyle = "#ffe09a";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = "#19262a";
+      ctx.beginPath();
+      ctx.arc(0, 0, hazard.radius * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 

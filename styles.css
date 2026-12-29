@@ -237,6 +237,43 @@ canvas {
   color: var(--lime);
 }
 
+.stage-banner {
+  position: absolute;
+  z-index: 2;
+  top: 46%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: min(390px, calc(100% - 32px));
+  padding: 14px 18px;
+  transform: translate(-50%, -50%);
+  border: 1px solid rgba(243, 187, 82, 0.55);
+  background: rgba(8, 20, 25, 0.9);
+  color: var(--paper);
+  text-align: center;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 200ms ease;
+}
+
+.stage-banner strong {
+  color: var(--lime);
+  font: 700 16px "Chakra Petch", sans-serif;
+  letter-spacing: 0.14em;
+}
+
+.stage-banner span {
+  color: rgba(237, 241, 216, 0.72);
+  font: 500 9px "DM Mono", monospace;
+  line-height: 1.5;
+}
+
+.stage-banner.hidden {
+  visibility: hidden;
+  opacity: 0;
+}
+
 @keyframes tempo-pulse {
   0%, 100% { transform: scale(0.72); opacity: 0.65; }
   50% { transform: scale(1.25); opacity: 1; }
