@@ -27,6 +27,8 @@ const stageBannerTitle = document.getElementById("stageBannerTitle");
 const stageBannerMessage = document.getElementById("stageBannerMessage");
 
 const keys = new Set();
+const playerHistory = [];
+const shadowTrackDelay = 3;
 const player = {
   x: 0,
   y: 0,
@@ -292,6 +294,38 @@ function getFinalBackspinSpeed() {
   return Math.min(290, 190 + stage10Elapsed * 1.35);
 }
 
+function getDelayedPlayerPosition() {
+  if (playerHistory.length === 0) return { x: player.x, y: player.y };
+  const targetTime = elapsed - shadowTrackDelay;
+  if (targetTime <= playerHistory[0].time) {
+    return { x: playerHistory[0].x, y: playerHistory[0].y };
+  }
+
+  for (let index = 1; index < playerHistory.length; index++) {
+    const next = playerHistory[index];
+    if (next.time >= targetTime) {
+      const previous = playerHistory[index - 1];
+      const duration = next.time - previous.time;
+      const progress = duration > 0 ? (targetTime - previous.time) / duration : 0;
+      return {
+        x: previous.x + (next.x - previous.x) * progress,
+        y: previous.y + (next.y - previous.y) * progress
+      };
+    }
+  }
+
+  const latest = playerHistory[playerHistory.length - 1];
+  return { x: latest.x, y: latest.y };
+}
+
+function recordPlayerPosition() {
+  playerHistory.push({ x: player.x, y: player.y, time: elapsed });
+  const oldestNeededTime = elapsed - shadowTrackDelay;
+  while (playerHistory.length > 2 && playerHistory[1].time < oldestNeededTime) {
+    playerHistory.shift();
+  }
+}
+
 function enterMechanicalChaosStage() {
   stage = 9;
   stage9Elapsed = 0;
@@ -425,6 +459,7 @@ function resetGame() {
   player.grounded = true;
   player.standingPlatformId = null;
   player.trail = [];
+  playerHistory.length = 0;
   hazards.length = 0;
   particles.length = 0;
   orbs = [];
@@ -449,6 +484,7 @@ function resetGame() {
   stageBanner.classList.add("hidden");
   stageBannerTime = 0;
   elapsed = 0;
+  playerHistory.push({ x: player.x, y: player.y, time: elapsed });
   setupPlatforms(rect);
   spawnTimer = 8;
   scoreValue.textContent = "0000";
@@ -559,7 +595,8 @@ function spawnHazard() {
       if (side === 0) { x = radius; y = randomHazardY(rect.height); }
       if (side === 1) { x = rect.width - radius; y = randomHazardY(rect.height); }
       if (side === 2) { x = Math.random() * rect.width; y = radius; }
-      const angle = Math.atan2(player.y - y, player.x - x);
+      const trackTarget = getDelayedPlayerPosition();
+      const angle = Math.atan2(trackTarget.y - y, trackTarget.x - x);
       const speed = stage === 10
         ? getFinalChaseSpeed()
         : stage === 9 ? getChaosChaseSpeed() : getShadowChaseSpeed();
@@ -951,6 +988,7 @@ function update(dt) {
     }
   }
 
+  recordPlayerPosition();
   player.trail.unshift({ x: player.x, y: player.y });
   if (player.trail.length > 12) player.trail.pop();
 
@@ -1001,7 +1039,8 @@ function update(dt) {
     }
 
     if (hazard.type === "chaser") {
-      const targetAngle = Math.atan2(player.y - hazard.y, player.x - hazard.x);
+      const trackTarget = getDelayedPlayerPosition();
+      const targetAngle = Math.atan2(trackTarget.y - hazard.y, trackTarget.x - hazard.x);
       const currentAngle = Math.atan2(hazard.vy, hazard.vx);
       const angleDelta = Math.atan2(
         Math.sin(targetAngle - currentAngle),
@@ -1032,7 +1071,7 @@ function update(dt) {
             Math.hypot((hazard.x - player.x) / shadowXRadius,
               (hazard.y - player.y) / shadowYRadius) < 1) {
           burst(player.x, player.y, "#a783db", 28);
-          endGame();
+          endGame("Consumed by a shadow zone");
           return;
         }
       }
@@ -1054,9 +1093,12 @@ function update(dt) {
       const isChaser = hazard.type === "chaser";
       const isBackspin = hazard.type === "backspin";
       burst(player.x, player.y, isChaser ? "#a783db" : isBackspin ? "#f3bb52" : "#ff6b45", 28);
-      endGame(isChaser
-        ? "Caught by a chasing shadow"
-        : isBackspin ? "Struck by a backspin spike" : "System overload");
+      const collisionReason = isChaser
+        ? "Caught by a delayed shadow"
+        : isBackspin
+          ? "Struck by a backspin spike"
+          : hazard.type === "torque" ? "Hit by a torque spike" : "Hit by flying debris";
+      endGame(collisionReason);
       return;
     }
 
@@ -1689,6 +1731,23 @@ function draw() {
     ctx.restore();
   }
 
+  if (hazards.some((hazard) => hazard.type === "chaser" && hazard.phase === "active")) {
+    const echo = getDelayedPlayerPosition();
+    ctx.save();
+    ctx.strokeStyle = "rgba(214, 160, 255, 0.62)";
+    ctx.fillStyle = "rgba(214, 160, 255, 0.82)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(echo.x, echo.y, player.radius + 9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = '8px "DM Mono", monospace';
+    ctx.textAlign = "center";
+    ctx.fillText("3S ECHO", echo.x, echo.y - player.radius - 14);
+    ctx.restore();
+  }
+
   for (const hazard of hazards) {
     ctx.save();
     ctx.translate(hazard.x, hazard.y);
@@ -1712,7 +1771,7 @@ function draw() {
         ctx.fillStyle = "#f4e8ff";
         ctx.font = '8px "DM Mono", monospace';
         ctx.textAlign = "center";
-        ctx.fillText("SHADOW LOCK", 0, 3);
+        ctx.fillText("3S TRACK LOCK", 0, 3);
       } else {
         const trailLength = 34;
         const direction = Math.atan2(hazard.vy, hazard.vx);
