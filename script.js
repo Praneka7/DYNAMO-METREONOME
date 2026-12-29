@@ -53,9 +53,11 @@ let tempoBonusEarned = false;
 let stage = 1;
 let stageBannerTime = 0;
 let stage3Elapsed = 0;
+let stage4Elapsed = 0;
 let tempoShiftTimer = 0;
 let stageTempoIndex = 0;
 const risingStageTempos = [68, 94, 76, 88, 62, 82];
+const brokenStageTempos = [64, 92, 72, 96, 78, 58];
 let spawnTimer = 0;
 let lastTime = performance.now();
 
@@ -99,7 +101,7 @@ function updateTempoFeedback() {
 }
 
 function getWaterline(height) {
-  if (stage !== 3) return height * 0.72;
+  if (stage < 3) return height * 0.72;
   const riseProgress = Math.min(stage3Elapsed / 70, 1);
   return height * (0.84 - riseProgress * 0.43);
 }
@@ -131,6 +133,24 @@ function enterRisingWaterStage() {
   targetTempoValue.textContent = targetTempo;
   stageBannerTitle.textContent = "RISING WATER · GET TO THE LIFTS";
   stageBannerMessage.textContent = "Water is climbing. Reach a moving plate and track the changing tempo.";
+  stageBanner.classList.remove("hidden");
+  stageBannerTime = 6;
+  updateTempoFeedback();
+}
+
+function enterBrokenFlywheelStage() {
+  stage = 4;
+  stage4Elapsed = 0;
+  tempoShiftTimer = 8;
+  stageTempoIndex = -1;
+  targetTempo = 92;
+  tempoBonusEarned = false;
+  spawnTimer = 1.8;
+  tempoStageLabel.textContent = "STAGE 04 · BROKEN FLYWHEEL";
+  stageMetricLabel.textContent = "UNSTABLE LIFTS";
+  targetTempoValue.textContent = targetTempo;
+  stageBannerTitle.textContent = "BROKEN FLYWHEEL · HOLD ON";
+  stageBannerMessage.textContent = "Lift plates shudder in surges. Follow the shifting tempo and jump through the wobble.";
   stageBanner.classList.remove("hidden");
   stageBannerTime = 6;
   updateTempoFeedback();
@@ -207,6 +227,7 @@ function resetGame() {
   stage = 1;
   targetTempo = 78;
   stage3Elapsed = 0;
+  stage4Elapsed = 0;
   tempoShiftTimer = 0;
   stageTempoIndex = 0;
   tempoStageLabel.textContent = "STAGE 01 · CALM TURBINE";
@@ -365,6 +386,7 @@ function update(dt) {
   elapsed += dt;
   if (stage === 1 && elapsed >= 30) enterMultiNodeStage();
   else if (stage === 2 && elapsed >= 60) enterRisingWaterStage();
+  else if (stage === 3 && stage3Elapsed >= 90) enterBrokenFlywheelStage();
   if (stage === 3) {
     stage3Elapsed += dt;
     tempoShiftTimer -= dt;
@@ -381,6 +403,20 @@ function update(dt) {
     }
     const floodPercent = Math.round((1 - getWaterline(rect.height) / rect.height) * 100);
     stageMetricLabel.textContent = `FLOOD ${floodPercent}%`;
+  } else if (stage === 4) {
+    stage4Elapsed += dt;
+    tempoShiftTimer -= dt;
+    if (tempoShiftTimer <= 0) {
+      stageTempoIndex = (stageTempoIndex + 1) % brokenStageTempos.length;
+      targetTempo = brokenStageTempos[stageTempoIndex];
+      targetTempoValue.textContent = targetTempo;
+      stageBannerTitle.textContent = "FLYWHEEL TEMPO SURGE";
+      stageBannerMessage.textContent = `Target ${targetTempo} BPM. Tune the pendulum to steady the lifts.`;
+      stageBanner.classList.remove("hidden");
+      stageBannerTime = 3;
+      tempoShiftTimer = 8;
+      updateTempoFeedback();
+    }
   }
   if (stageBannerTime > 0) {
     stageBannerTime -= dt;
@@ -392,11 +428,15 @@ function update(dt) {
   for (const platform of platforms) {
     platform.previousX = platform.x;
     platform.previousY = platform.y;
-    const tempoFactor = stage === 3 ? getLiveTempo() / 78 : 1;
+    const tempoFactor = stage >= 3 ? getLiveTempo() / 78 : 1;
     platform.motionPhase += dt * platform.cadence * tempoFactor;
-    platform.x = platform.baseX + Math.sin(platform.motionPhase) * platform.amplitude;
+    const shake = stage === 4 ? Math.sin(stage4Elapsed * 9 + platform.phase) *
+      (3 + 5 * (0.5 + 0.5 * Math.sin(stage4Elapsed * 1.7))) : 0;
+    platform.surge = stage === 4 && Math.sin(stage4Elapsed * 1.7 + platform.phase) > 0.45;
+    platform.x = platform.baseX + Math.sin(platform.motionPhase) * platform.amplitude + shake;
     platform.y = platform.baseY -
-      (stage === 3 ? Math.min(stage3Elapsed, 70) * rect.height * platform.riseRate : 0);
+      (stage >= 3 ? Math.min(stage3Elapsed, 70) * rect.height * platform.riseRate : 0) +
+      (stage === 4 ? Math.sin(stage4Elapsed * 8 + platform.phase) * 4 : 0);
   }
 
   if (player.standingPlatformId !== null) {
@@ -449,7 +489,7 @@ function update(dt) {
       }
     }
 
-    if (stage === 3 && player.y - player.z + 3 >= getWaterline(rect.height)) {
+    if (stage >= 3 && player.y - player.z + 3 >= getWaterline(rect.height)) {
       burst(player.x, player.y, "#66dbe2", 28);
       endGame("Overtaken by water");
       return;
@@ -722,8 +762,9 @@ function drawBackground(rect) {
     drawTurbine(width * 0.5, height * 0.56, Math.min(width * 0.05, height * 0.1), elapsed * 1.08);
   }
 
-  const wheelX = width * 0.5;
-  const wheelY = height * 0.345;
+  const wheelJolt = stage === 4 ? Math.sin(stage4Elapsed * 13) * 2.5 * scale : 0;
+  const wheelX = width * 0.5 + wheelJolt;
+  const wheelY = height * 0.345 + (stage === 4 ? Math.sin(stage4Elapsed * 17) * 1.5 * scale : 0);
   const wheelRadius = Math.min(width * 0.09, height * 0.15);
   const weightRatio = (pendulumWeight - Number(weightSlider.min)) /
     (Number(weightSlider.max) - Number(weightSlider.min));
@@ -768,8 +809,11 @@ function drawBackground(rect) {
     ctx.restore();
   }
 
+  const flywheelSpin = stage === 4
+    ? elapsed * 0.42 + Math.sin(stage4Elapsed * 3.4) * 0.2 + Math.sin(stage4Elapsed * 8) * 0.04
+    : elapsed * 0.42;
   ctx.save();
-  ctx.rotate(elapsed * 0.42);
+  ctx.rotate(flywheelSpin);
   for (let spoke = 0; spoke < 8; spoke++) {
     ctx.rotate(Math.PI / 4);
     ctx.strokeStyle = "#64797a";
@@ -784,6 +828,22 @@ function drawBackground(rect) {
     ctx.moveTo(wheelRadius * 0.22, -2 * scale);
     ctx.lineTo(wheelRadius * 0.75, -2 * scale);
     ctx.stroke();
+  }
+  if (stage === 4) {
+    ctx.shadowColor = "#ff704d";
+    ctx.shadowBlur = 7 * scale;
+    ctx.strokeStyle = "#ff704d";
+    ctx.lineWidth = 2 * scale;
+    ctx.beginPath();
+    ctx.moveTo(-wheelRadius * 0.14, -wheelRadius * 0.12);
+    ctx.lineTo(-wheelRadius * 0.02, -wheelRadius * 0.29);
+    ctx.lineTo(-wheelRadius * 0.19, -wheelRadius * 0.44);
+    ctx.lineTo(-wheelRadius * 0.09, -wheelRadius * 0.66);
+    ctx.moveTo(wheelRadius * 0.12, wheelRadius * 0.1);
+    ctx.lineTo(wheelRadius * 0.28, wheelRadius * 0.22);
+    ctx.lineTo(wheelRadius * 0.2, wheelRadius * 0.39);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
   }
   ctx.restore();
   ctx.fillStyle = "#17272c";
@@ -926,7 +986,7 @@ function drawMovingPlatforms(rect) {
     ctx.fillStyle = "#91a29a";
     ctx.fillRect(left, top, platform.width, 3 * scale);
 
-    ctx.fillStyle = "#e0ae54";
+    ctx.fillStyle = platform.surge ? "#ff704d" : "#e0ae54";
     for (let stripe = 0; stripe < platform.width; stripe += 27 * scale) {
       ctx.beginPath();
       ctx.moveTo(left + stripe, top + platform.depth);
@@ -943,6 +1003,11 @@ function drawMovingPlatforms(rect) {
     ctx.moveTo(left + 8 * scale, top + platform.depth * 0.48);
     ctx.lineTo(left + platform.width - 8 * scale, top + platform.depth * 0.48);
     ctx.stroke();
+    if (platform.surge) {
+      ctx.strokeStyle = "rgba(255, 112, 77, 0.9)";
+      ctx.lineWidth = 2 * scale;
+      ctx.strokeRect(left, top, platform.width, platform.depth);
+    }
 
     ctx.fillStyle = "#142329";
     ctx.font = `${Math.max(7, 8 * scale)}px "DM Mono", monospace`;
