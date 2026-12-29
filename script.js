@@ -21,12 +21,15 @@ const player = {
   radius: 14,
   speed: 270,
   facing: -Math.PI / 2,
-  jumpTime: 0,
-  jumpCooldown: 0,
+  z: 0,
+  verticalVelocity: 0,
+  grounded: true,
+  standingPlatformId: null,
   trail: []
 };
 const hazards = [];
 const particles = [];
+const platforms = [];
 let orbs = [];
 
 let state = "start";
@@ -56,12 +59,49 @@ function resizeCanvas() {
   }
   player.x = Math.min(player.x, rect.width - player.radius);
   player.y = Math.min(player.y, rect.height - player.radius);
+  setupPlatforms(rect);
+}
+
+function setupPlatforms(rect) {
+  const width = rect.width;
+  const height = rect.height;
+  const settings = [
+    { id: 0, x: 0.24, y: 0.56, span: 0.15, width: 0.19, elevation: 25, cadence: 0.62, phase: 0.2 },
+    { id: 1, x: 0.72, y: 0.63, span: 0.16, width: 0.18, elevation: 34, cadence: 0.96, phase: 2.1 },
+    { id: 2, x: 0.45, y: 0.69, span: 0.19, width: 0.2, elevation: 42, cadence: 1.31, phase: 4.3 }
+  ];
+
+  platforms.length = 0;
+  for (const setting of settings) {
+    const platform = {
+      ...setting,
+      x: width * setting.x,
+      y: height * setting.y,
+      width: width * setting.width,
+      depth: Math.max(20, height * 0.045),
+      baseX: width * setting.x,
+      previousX: width * setting.x
+    };
+    const halfWidth = platform.width / 2;
+    const maxAmplitude = Math.max(0, Math.min(
+      platform.baseX - halfWidth - 6,
+      width - platform.baseX - halfWidth - 6
+    ));
+    platform.amplitude = Math.min(width * setting.span, maxAmplitude);
+    platform.x = platform.baseX + Math.sin(elapsed * platform.cadence + platform.phase) * platform.amplitude;
+    platform.previousX = platform.x;
+    platforms.push(platform);
+  }
 }
 
 function resetGame() {
   const rect = canvas.getBoundingClientRect();
   player.x = rect.width / 2;
   player.y = rect.height * 0.72;
+  player.z = 0;
+  player.verticalVelocity = 0;
+  player.grounded = true;
+  player.standingPlatformId = null;
   player.trail = [];
   hazards.length = 0;
   particles.length = 0;
@@ -97,9 +137,10 @@ function togglePause() {
 }
 
 function jump() {
-  if (state !== "playing" || player.jumpCooldown > 0) return;
-  player.jumpTime = 0.72;
-  player.jumpCooldown = 1.05;
+  if (state !== "playing" || !player.grounded) return;
+  player.grounded = false;
+  player.standingPlatformId = null;
+  player.verticalVelocity = 410;
   burst(player.x, player.y, "#66dbe2", 7);
 }
 
@@ -166,6 +207,16 @@ function update(dt) {
   score += dt * 10;
   scoreValue.textContent = formatScore(score);
 
+  for (const platform of platforms) {
+    platform.previousX = platform.x;
+    platform.x = platform.baseX + Math.sin(elapsed * platform.cadence + platform.phase) * platform.amplitude;
+  }
+
+  if (player.standingPlatformId !== null) {
+    const platform = platforms.find((item) => item.id === player.standingPlatformId);
+    if (platform) player.x += platform.x - platform.previousX;
+  }
+
   let dx = 0;
   let dy = 0;
   if (keys.has("ArrowLeft") || keys.has("a")) dx--;
@@ -183,10 +234,44 @@ function update(dt) {
   if (dx || dy) player.facing = Math.atan2(dy, dx);
   player.x = Math.max(player.radius, Math.min(rect.width - player.radius, player.x));
   player.y = Math.max(player.radius, Math.min(rect.height - player.radius, player.y));
-  player.jumpCooldown = Math.max(0, player.jumpCooldown - dt);
-  if (player.jumpTime > 0) {
-    player.jumpTime = Math.max(0, player.jumpTime - dt);
-    if (player.jumpTime === 0) burst(player.x, player.y, "#8de9df", 5);
+
+  if (player.standingPlatformId !== null) {
+    const platform = platforms.find((item) => item.id === player.standingPlatformId);
+    if (!platform || !overlapsPlatform(player.x, player.y, platform)) {
+      player.standingPlatformId = null;
+      player.grounded = false;
+    }
+  }
+
+  const previousZ = player.z;
+  if (!player.grounded) {
+    player.verticalVelocity -= 900 * dt;
+    player.z += player.verticalVelocity * dt;
+
+    let landingPlatform = null;
+    if (player.verticalVelocity < 0) {
+      for (const platform of platforms) {
+        const crossedSurface = previousZ >= platform.elevation && player.z <= platform.elevation;
+        if (crossedSurface && overlapsPlatform(player.x, player.y, platform) &&
+            (!landingPlatform || platform.elevation > landingPlatform.elevation)) {
+          landingPlatform = platform;
+        }
+      }
+    }
+
+    if (landingPlatform) {
+      player.z = landingPlatform.elevation;
+      player.verticalVelocity = 0;
+      player.grounded = true;
+      player.standingPlatformId = landingPlatform.id;
+      burst(player.x, player.y, "#f3bb52", 8);
+    } else if (player.z <= 0) {
+      player.z = 0;
+      player.verticalVelocity = 0;
+      player.grounded = true;
+      player.standingPlatformId = null;
+      burst(player.x, player.y, "#66dbe2", 5);
+    }
   }
 
   player.trail.unshift({ x: player.x, y: player.y });
@@ -205,7 +290,7 @@ function update(dt) {
     hazard.rotation += dt * 1.8;
 
     const distance = Math.hypot(hazard.x - player.x, hazard.y - player.y);
-    if (player.jumpTime <= 0 && distance < hazard.radius + player.radius - 4) {
+    if (player.z < 18 && distance < hazard.radius + player.radius - 4) {
       burst(player.x, player.y, "#ff6b45", 28);
       endGame();
       return;
@@ -563,9 +648,62 @@ function drawBackground(rect) {
   }
 }
 
+function overlapsPlatform(x, y, platform) {
+  const nearestX = Math.max(platform.x - platform.width / 2,
+    Math.min(x, platform.x + platform.width / 2));
+  const nearestY = Math.max(platform.y - platform.depth / 2,
+    Math.min(y, platform.y + platform.depth / 2));
+  return Math.hypot(x - nearestX, y - nearestY) < player.radius;
+}
+
+function drawMovingPlatforms(rect) {
+  const scale = rect.width / 900;
+  for (const platform of platforms) {
+    const left = platform.x - platform.width / 2;
+    const top = platform.y - platform.elevation;
+    const thickness = 9 * scale;
+
+    ctx.fillStyle = "rgba(2, 12, 17, 0.42)";
+    ctx.fillRect(left + 5 * scale, top + platform.depth + 5 * scale,
+      platform.width, thickness + 3 * scale);
+
+    ctx.fillStyle = "#18272c";
+    ctx.fillRect(left, top + platform.depth - 2 * scale, platform.width, thickness);
+
+    ctx.fillStyle = "#647a7b";
+    ctx.fillRect(left, top, platform.width, platform.depth);
+    ctx.fillStyle = "#91a29a";
+    ctx.fillRect(left, top, platform.width, 3 * scale);
+
+    ctx.fillStyle = "#e0ae54";
+    for (let stripe = 0; stripe < platform.width; stripe += 27 * scale) {
+      ctx.beginPath();
+      ctx.moveTo(left + stripe, top + platform.depth);
+      ctx.lineTo(left + stripe + 11 * scale, top + platform.depth);
+      ctx.lineTo(left + stripe + 20 * scale, top + platform.depth - 5 * scale);
+      ctx.lineTo(left + stripe + 9 * scale, top + platform.depth - 5 * scale);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = "rgba(220, 235, 213, 0.36)";
+    ctx.lineWidth = scale;
+    ctx.beginPath();
+    ctx.moveTo(left + 8 * scale, top + platform.depth * 0.48);
+    ctx.lineTo(left + platform.width - 8 * scale, top + platform.depth * 0.48);
+    ctx.stroke();
+
+    ctx.fillStyle = "#142329";
+    ctx.font = `${Math.max(7, 8 * scale)}px "DM Mono", monospace`;
+    ctx.textAlign = "center";
+    ctx.fillText(`LIFT 0${platform.id + 1}`, platform.x, top + platform.depth * 0.42);
+  }
+}
+
 function draw() {
   const rect = canvas.getBoundingClientRect();
   drawBackground(rect);
+  drawMovingPlatforms(rect);
 
   for (let i = player.trail.length - 1; i >= 0; i--) {
     const point = player.trail[i];
@@ -622,21 +760,20 @@ function draw() {
   }
   ctx.globalAlpha = 1;
 
-  const jumpProgress = player.jumpTime > 0 ? 1 - player.jumpTime / 0.72 : 0;
-  const jumpHeight = player.jumpTime > 0 ? Math.sin(jumpProgress * Math.PI) * 34 : 0;
-  const shadowScale = 1 + jumpHeight / 35;
+  const jumpHeight = player.z;
+  const shadowScale = 1 + jumpHeight / 55;
 
   ctx.save();
   ctx.translate(player.x, player.y + 3);
   ctx.scale(shadowScale, 1);
-  ctx.fillStyle = `rgba(2, 12, 17, ${0.38 - jumpHeight / 150})`;
+  ctx.fillStyle = `rgba(2, 12, 17, ${Math.max(0.08, 0.38 - jumpHeight / 260)})`;
   ctx.beginPath();
   ctx.ellipse(0, 0, 13, 6, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
   ctx.save();
-  ctx.translate(player.x, player.y - jumpHeight);
+  ctx.translate(player.x, player.y - jumpHeight - 10);
   ctx.rotate(player.facing + Math.PI / 2);
 
   // Backpack and boots sit behind the high-visibility work jacket.
