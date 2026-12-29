@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Neon Drift</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark"></span>
+        <span>NEON DRIFT</span>
+      </div>
+      <button id="pauseButton" class="icon-button" type="button" aria-label="Pause game">II</button>
+    </header>
+
+    <section class="game-card" aria-label="Neon Drift game">
+      <canvas id="gameCanvas" width="900" height="520"></canvas>
+
+      <div class="hud">
+        <div class="hud-item">
+          <span>SCORE</span>
+          <strong id="scoreValue">0000</strong>
+        </div>
+        <div class="hud-item right">
+          <span>BEST</span>
+          <strong id="bestValue">0000</strong>
+        </div>
+      </div>
+
+      <div id="startOverlay" class="overlay">
+        <div class="overlay-panel">
+          <p class="eyebrow">ARCADE RUN</p>
+          <h1>NEON<br><em>DRIFT</em></h1>
+          <p class="instructions">Move with <strong>WASD</strong> or <strong>arrow keys</strong><br>Collect energy. Avoid the void.</p>
+          <button id="startButton" class="primary-button" type="button">START RUN</button>
+        </div>
+      </div>
+
+      <div id="pauseOverlay" class="overlay hidden">
+        <div class="overlay-panel compact">
+          <p class="eyebrow">GAME PAUSED</p>
+          <h2>Take a breath.</h2>
+          <button id="resumeButton" class="primary-button" type="button">RESUME</button>
+        </div>
+      </div>
+
+      <div id="gameOverOverlay" class="overlay hidden">
+        <div class="overlay-panel">
+          <p class="eyebrow">RUN OVER</p>
+          <h2 id="gameOverTitle">System lost</h2>
+          <p class="final-score">SCORE <strong id="finalScore">0</strong></p>
+          <button id="restartButton" class="primary-button" type="button">TRY AGAIN</button>
+        </div>
+      </div>
+
+      <div class="mobile-controls" aria-label="Touch controls">
+        <button type="button" data-key="ArrowLeft" aria-label="Move left">&#8592;</button>
+        <button type="button" data-key="ArrowUp" aria-label="Move up">&#8593;</button>
+        <button type="button" data-key="ArrowDown" aria-label="Move down">&#8595;</button>
+        <button type="button" data-key="ArrowRight" aria-label="Move right">&#8594;</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
