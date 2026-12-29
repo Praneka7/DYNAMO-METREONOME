@@ -56,6 +56,7 @@ let stage3Elapsed = 0;
 let stage4Elapsed = 0;
 let stage5Elapsed = 0;
 let stage6Elapsed = 0;
+let stage7Elapsed = 0;
 let tempoShiftTimer = 0;
 let stageTempoIndex = 0;
 let electricCycle = -1;
@@ -63,6 +64,7 @@ const risingStageTempos = [68, 94, 76, 88, 62, 82];
 const brokenStageTempos = [64, 92, 72, 96, 78, 58];
 const electricStageTempos = [90, 64, 82, 72, 96, 58];
 const tunnelStageTempos = [80, 66, 92, 72, 86, 60];
+const shadowStageTempos = [84, 66, 94, 72, 88, 60];
 let spawnTimer = 0;
 let lastTime = performance.now();
 
@@ -106,7 +108,7 @@ function updateTempoFeedback() {
 }
 
 function getWaterline(height) {
-  if (stage === 6) return height * 0.34;
+  if (stage >= 6) return height * 0.34;
   if (stage < 3) return height * 0.72;
   const riseProgress = Math.min(stage3Elapsed / 70, 1);
   return height * (0.84 - riseProgress * 0.43);
@@ -223,6 +225,28 @@ function enterFloodedTunnelStage() {
   updateTempoFeedback();
 }
 
+function getShadowChaseSpeed() {
+  return Math.min(225, 105 + stage7Elapsed * 1.35);
+}
+
+function enterShadowChaseStage() {
+  stage = 7;
+  stage7Elapsed = 0;
+  tempoShiftTimer = 7;
+  stageTempoIndex = 0;
+  targetTempo = shadowStageTempos[0];
+  tempoBonusEarned = false;
+  spawnTimer = 1.6;
+  tempoStageLabel.textContent = "STAGE 07 · SHADOW CHASE";
+  stageMetricLabel.textContent = `SHADOW ${Math.round(getShadowChaseSpeed())}PX/S`;
+  targetTempoValue.textContent = targetTempo;
+  stageBannerTitle.textContent = "SHADOWS ON THE MOVE";
+  stageBannerMessage.textContent = "Shadows warn before chasing. Keep moving, jump, and match the shifting tempo.";
+  stageBanner.classList.remove("hidden");
+  stageBannerTime = 6;
+  updateTempoFeedback();
+}
+
 function resizeCanvas() {
   const rect = canvas.getBoundingClientRect();
   const ratio = window.devicePixelRatio || 1;
@@ -329,6 +353,7 @@ function resetGame() {
   stage4Elapsed = 0;
   stage5Elapsed = 0;
   stage6Elapsed = 0;
+  stage7Elapsed = 0;
   tempoShiftTimer = 0;
   stageTempoIndex = 0;
   electricCycle = -1;
@@ -410,6 +435,28 @@ function spawnHazard() {
   const rect = canvas.getBoundingClientRect();
   if (stage >= 2) {
     const roll = Math.random();
+    if (stage === 7 && roll < 0.56) {
+      const side = Math.floor(Math.random() * 3);
+      const radius = 18;
+      let x, y;
+      if (side === 0) { x = radius; y = randomHazardY(rect.height); }
+      if (side === 1) { x = rect.width - radius; y = randomHazardY(rect.height); }
+      if (side === 2) { x = Math.random() * rect.width; y = radius; }
+      const angle = Math.atan2(player.y - y, player.x - x);
+      const speed = getShadowChaseSpeed();
+      hazards.push({
+        type: "chaser",
+        phase: "warning",
+        x, y, radius,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        speed,
+        warning: 0.9,
+        rotation: Math.random() * Math.PI
+      });
+      return;
+    }
+
     if (roll < 0.3) {
       hazards.push({
         type: "shadow",
@@ -494,6 +541,7 @@ function update(dt) {
   else if (stage === 3 && stage3Elapsed >= 90) enterBrokenFlywheelStage();
   else if (stage === 4 && stage4Elapsed >= 45) enterElectricSurgeStage();
   else if (stage === 5 && stage5Elapsed >= 40) enterFloodedTunnelStage();
+  else if (stage === 6 && stage6Elapsed >= 35) enterShadowChaseStage();
   if (stage === 3) {
     stage3Elapsed += dt;
     tempoShiftTimer -= dt;
@@ -561,6 +609,21 @@ function update(dt) {
       updateTempoFeedback();
     }
     stageMetricLabel.textContent = `SHIFT IN ${Math.ceil(tempoShiftTimer)}s`;
+  } else if (stage === 7) {
+    stage7Elapsed += dt;
+    tempoShiftTimer -= dt;
+    if (tempoShiftTimer <= 0) {
+      stageTempoIndex = (stageTempoIndex + 1) % shadowStageTempos.length;
+      targetTempo = shadowStageTempos[stageTempoIndex];
+      targetTempoValue.textContent = targetTempo;
+      stageBannerTitle.textContent = "CHASE TEMPO SHIFT";
+      stageBannerMessage.textContent = `Target ${targetTempo} BPM. Keep moving to stay ahead.`;
+      stageBanner.classList.remove("hidden");
+      stageBannerTime = 3;
+      tempoShiftTimer = 7;
+      updateTempoFeedback();
+    }
+    stageMetricLabel.textContent = `SHADOW ${Math.round(getShadowChaseSpeed())}PX/S`;
   }
   if (stageBannerTime > 0) {
     stageBannerTime -= dt;
@@ -675,13 +738,38 @@ function update(dt) {
   spawnTimer -= dt;
   if (spawnTimer <= 0) {
     spawnHazard();
-    spawnTimer = stage === 1
-      ? Math.max(1.8, 3.2 - elapsed * 0.008)
-      : Math.max(1.25, 2.4 - elapsed * 0.006);
+    if (stage === 1) {
+      spawnTimer = Math.max(1.8, 3.2 - elapsed * 0.008);
+    } else if (stage === 7) {
+      spawnTimer = Math.max(0.7, 1.6 - stage7Elapsed * 0.012);
+    } else {
+      spawnTimer = Math.max(1.25, 2.4 - elapsed * 0.006);
+    }
   }
 
   for (let i = hazards.length - 1; i >= 0; i--) {
     const hazard = hazards[i];
+    if (hazard.type === "chaser" && hazard.phase === "warning") {
+      hazard.warning -= dt;
+      hazard.rotation += dt * 1.8;
+      if (hazard.warning > 0) continue;
+      hazard.phase = "active";
+    }
+
+    if (hazard.type === "chaser") {
+      const targetAngle = Math.atan2(player.y - hazard.y, player.x - hazard.x);
+      const currentAngle = Math.atan2(hazard.vy, hazard.vx);
+      const angleDelta = Math.atan2(
+        Math.sin(targetAngle - currentAngle),
+        Math.cos(targetAngle - currentAngle)
+      );
+      const maxTurn = 2.7 * dt;
+      const turnedAngle = currentAngle + Math.max(-maxTurn, Math.min(maxTurn, angleDelta));
+      const speed = Math.min(225, hazard.speed + stage7Elapsed * 1.35);
+      hazard.vx = Math.cos(turnedAngle) * speed;
+      hazard.vy = Math.sin(turnedAngle) * speed;
+    }
+
     if (hazard.type === "shadow") {
       if (hazard.phase === "warning") {
         hazard.warning -= dt;
