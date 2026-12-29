@@ -106,7 +106,21 @@ body {
   line-height: 1;
 }
 
+.sound-button {
+  color: var(--lime);
+  font-size: 17px;
+}
+
+.sound-button[aria-pressed="false"] {
+  color: rgba(237, 241, 216, 0.48);
+}
+
 .instant-restart-button:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 3px;
+}
+
+.sound-button:focus-visible {
   outline: 2px solid var(--lime);
   outline-offset: 3px;
 }
@@ -312,6 +326,7 @@ canvas {
   pointer-events: none;
   opacity: 1;
   transition: opacity 200ms ease;
+  animation: banner-arrive 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .stage-banner strong {
@@ -343,6 +358,11 @@ canvas {
 @keyframes tempo-pulse {
   0%, 100% { transform: scale(0.72); opacity: 0.65; }
   50% { transform: scale(1.25); opacity: 1; }
+}
+
+@keyframes banner-arrive {
+  from { transform: translate(-50%, calc(-50% + 10px)); filter: blur(2px); }
+  to { transform: translate(-50%, -50%); filter: blur(0); }
 }
 
 .overlay {

@@ -15,6 +15,7 @@ const startTitle = startOverlay.querySelector("h1");
 const restartButton = document.getElementById("restartButton");
 const resumeButton = document.getElementById("resumeButton");
 const pauseButton = document.getElementById("pauseButton");
+const soundButton = document.getElementById("soundButton");
 const instantRestartButton = document.createElement("button");
 instantRestartButton.className = "icon-button instant-restart-button";
 instantRestartButton.type = "button";
@@ -82,6 +83,8 @@ const player = {
   verticalVelocity: 0,
   grounded: true,
   standingPlatformId: null,
+  moving: false,
+  stepPhase: 0,
   trail: []
 };
 const hazards = [];
@@ -90,6 +93,8 @@ const platforms = [];
 let orbs = [];
 
 let state = "start";
+let soundEnabled = true;
+let audioContext = null;
 let pendingUnlockedLevel = 0;
 let score = 0;
 let best = Number(localStorage.getItem("neonDriftBest") || 0);
@@ -144,6 +149,63 @@ bestValue.textContent = formatScore(best);
 targetTempoValue.textContent = targetTempo;
 refreshLevelPicker();
 updateSurvivalProgress();
+updateSoundButton();
+
+function updateSoundButton() {
+  soundButton.setAttribute("aria-pressed", String(soundEnabled));
+  soundButton.setAttribute("aria-label", soundEnabled ? "Turn sound off" : "Turn sound on");
+  soundButton.title = soundEnabled ? "Sound on" : "Sound off";
+}
+
+function ensureAudioContext() {
+  const AudioContextType = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextType) {
+    soundEnabled = false;
+    updateSoundButton();
+    return false;
+  }
+  if (!audioContext) audioContext = new AudioContextType();
+  if (audioContext.state === "suspended") {
+    audioContext.resume().catch((error) => {
+      console.warn("Could not resume game audio.", error);
+    });
+  }
+  return true;
+}
+
+function playSound(kind) {
+  if (!soundEnabled || !ensureAudioContext()) return;
+
+  const sounds = {
+    jump: [440, 660],
+    land: [220],
+    collect: [660, 880, 1100],
+    stage: [392, 523, 784],
+    shift: [523, 392],
+    warning: [260, 390],
+    loss: [220, 165, 110],
+    victory: [523, 659, 784, 1047]
+  };
+  const notes = sounds[kind];
+  if (!notes) return;
+  const start = audioContext.currentTime;
+  const duration = kind === "victory" ? 0.12 : 0.085;
+
+  notes.forEach((frequency, index) => {
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const noteStart = start + index * duration;
+    oscillator.type = kind === "warning" || kind === "loss" ? "triangle" : "sine";
+    oscillator.frequency.setValueAtTime(frequency, noteStart);
+    gain.gain.setValueAtTime(0.0001, noteStart);
+    gain.gain.exponentialRampToValueAtTime(kind === "loss" ? 0.045 : 0.035, noteStart + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + duration * 1.8);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start(noteStart);
+    oscillator.stop(noteStart + duration * 1.9);
+  });
+}
 
 function formatScore(value) {
   return Math.floor(value).toString().padStart(4, "0");
@@ -682,6 +744,7 @@ function transitionToNextLevel(enterNextLevel) {
   const nextLevel = completedLevel + 1;
   const newlyUnlocked = unlockNextLevel(nextLevel);
   enterNextLevel();
+  playSound("stage");
   selectedLevel = nextLevel;
   refreshLevelPicker();
 
@@ -696,6 +759,7 @@ function togglePause() {
     pauseOverlay.classList.remove("hidden");
     pauseButton.textContent = ">";
   } else if (state === "paused") {
+    ensureAudioContext();
     state = "playing";
     pauseOverlay.classList.add("hidden");
     pauseButton.textContent = "II";
@@ -709,10 +773,12 @@ function jump() {
   player.standingPlatformId = null;
   player.verticalVelocity = 410;
   burst(player.x, player.y, "#66dbe2", 7);
+  playSound("jump");
 }
 
 function endGame(reason = "System overload", completed = false) {
   state = "gameover";
+  playSound(completed ? "victory" : "loss");
   gameOverTitle.textContent = reason;
   selectedLevel = stage;
   refreshLevelPicker();
@@ -939,6 +1005,7 @@ function update(dt) {
     const electric = getElectricState();
     if (electric.cycle !== electricCycle) {
       electricCycle = electric.cycle;
+      playSound("warning");
       targetTempo = electricStageTempos[electric.cycle % electricStageTempos.length];
       targetTempoValue.textContent = targetTempo;
       const safeLift = electric.platformIndex + 1;
@@ -1040,6 +1107,7 @@ function update(dt) {
     const electric = getElectricState();
     if (electric.cycle !== electricCycle) {
       electricCycle = electric.cycle;
+      playSound("warning");
       stageBannerTitle.textContent = "SURGE · FIND SAFE LIFT";
       stageBannerMessage.textContent = `Ride SAFE LIFT 0${electric.platformIndex + 1} before the chamber discharges.`;
       stageBanner.classList.remove("hidden");
@@ -1125,6 +1193,8 @@ function update(dt) {
 
   player.x += dx * player.speed * dt;
   player.y += dy * player.speed * dt;
+  player.moving = Boolean(dx || dy);
+  if (player.moving) player.stepPhase += dt * 13;
   if (dx || dy) player.facing = Math.atan2(dy, dx);
   player.x = Math.max(player.radius, Math.min(rect.width - player.radius, player.x));
   player.y = Math.max(player.radius, Math.min(rect.height - player.radius, player.y));
@@ -1166,12 +1236,14 @@ function update(dt) {
       player.grounded = true;
       player.standingPlatformId = landingPlatform.id;
       burst(player.x, player.y, "#f3bb52", 8);
+      playSound("land");
     } else if (player.z <= 0) {
       player.z = 0;
       player.verticalVelocity = 0;
       player.grounded = true;
       player.standingPlatformId = null;
       burst(player.x, player.y, "#66dbe2", 5);
+      playSound("land");
     }
   }
 
@@ -1322,6 +1394,7 @@ function update(dt) {
     if (Math.hypot(orb.x - player.x, orb.y - player.y) < orb.radius + player.radius) {
       score += 250;
       burst(orb.x, orb.y, "#f3bb52", 18);
+      playSound("collect");
       spawnOrb();
       break;
     }
@@ -1497,7 +1570,10 @@ function drawBackground(rect) {
     ctx.fillStyle = "#273a40";
     ctx.beginPath();
     ctx.arc(0, 0, radius * 0.24, 0, Math.PI * 2);
+    ctx.shadowColor = "#66dbe2";
+    ctx.shadowBlur = (8 + 4 * (0.5 + 0.5 * Math.sin(elapsed * 3 + rotation))) * scale;
     ctx.fill();
+    ctx.shadowBlur = 0;
     ctx.strokeStyle = "#b0c1b2";
     ctx.lineWidth = 3 * scale;
     ctx.stroke();
@@ -2108,9 +2184,14 @@ function draw() {
   for (const particle of particles) {
     ctx.globalAlpha = Math.max(0, particle.life / particle.maxLife);
     ctx.fillStyle = particle.color;
-    ctx.fillRect(particle.x - 2, particle.y - 2, 4, 4);
+    ctx.shadowColor = particle.color;
+    ctx.shadowBlur = 7;
+    ctx.beginPath();
+    ctx.arc(particle.x, particle.y, 1.5 + 2.5 * particle.life / particle.maxLife, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
 
   const jumpHeight = player.z;
   const shadowScale = 1 + jumpHeight / 55;
@@ -2125,7 +2206,8 @@ function draw() {
   ctx.restore();
 
   ctx.save();
-  ctx.translate(player.x, player.y - jumpHeight - 10);
+  const walkBob = player.grounded && player.moving ? Math.sin(player.stepPhase) * 2 : 0;
+  ctx.translate(player.x, player.y - jumpHeight - 10 + walkBob);
   ctx.rotate(player.facing + Math.PI / 2);
 
   // Backpack and boots sit behind the high-visibility work jacket.
@@ -2237,9 +2319,23 @@ levelSelectButton.addEventListener("click", () => {
   refreshLevelPicker();
 });
 instantRestartButton.addEventListener("click", restartCurrentLevel);
-startButton.addEventListener("click", startGame);
-restartButton.addEventListener("click", startGame);
-resumeButton.addEventListener("click", togglePause);
+soundButton.addEventListener("click", () => {
+  soundEnabled = !soundEnabled;
+  if (soundEnabled) ensureAudioContext();
+  updateSoundButton();
+});
+startButton.addEventListener("click", () => {
+  ensureAudioContext();
+  startGame();
+});
+restartButton.addEventListener("click", () => {
+  ensureAudioContext();
+  startGame();
+});
+resumeButton.addEventListener("click", () => {
+  ensureAudioContext();
+  togglePause();
+});
 pauseButton.addEventListener("click", togglePause);
 weightSlider.addEventListener("input", () => {
   pendulumWeight = Number(weightSlider.value);
