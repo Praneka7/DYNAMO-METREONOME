@@ -4,6 +4,7 @@ const ctx = canvas.getContext("2d");
 const scoreValue = document.getElementById("scoreValue");
 const bestValue = document.getElementById("bestValue");
 const finalScore = document.getElementById("finalScore");
+const gameOverTitle = document.getElementById("gameOverTitle");
 const startOverlay = document.getElementById("startOverlay");
 const pauseOverlay = document.getElementById("pauseOverlay");
 const gameOverOverlay = document.getElementById("gameOverOverlay");
@@ -19,6 +20,7 @@ const currentTempoValue = document.getElementById("currentTempo");
 const tempoFeedback = document.getElementById("tempoFeedback");
 const tempoBeat = document.getElementById("tempoBeat");
 const tempoStageLabel = document.getElementById("tempoStageLabel");
+const stageMetricLabel = document.getElementById("stageMetricLabel");
 const stageBanner = document.getElementById("stageBanner");
 const stageBannerTitle = document.getElementById("stageBannerTitle");
 const stageBannerMessage = document.getElementById("stageBannerMessage");
@@ -50,6 +52,10 @@ let targetTempo = 78;
 let tempoBonusEarned = false;
 let stage = 1;
 let stageBannerTime = 0;
+let stage3Elapsed = 0;
+let tempoShiftTimer = 0;
+let stageTempoIndex = 0;
+const risingStageTempos = [68, 94, 76, 88, 62, 82];
 let spawnTimer = 0;
 let lastTime = performance.now();
 
@@ -92,6 +98,12 @@ function updateTempoFeedback() {
   }
 }
 
+function getWaterline(height) {
+  if (stage !== 3) return height * 0.72;
+  const riseProgress = Math.min(stage3Elapsed / 70, 1);
+  return height * (0.84 - riseProgress * 0.43);
+}
+
 function enterMultiNodeStage() {
   stage = 2;
   targetTempo = 84;
@@ -103,6 +115,24 @@ function enterMultiNodeStage() {
   stageBannerMessage.textContent = "Shadow zones charge before striking. Jump or move clear of torque spikes.";
   stageBanner.classList.remove("hidden");
   stageBannerTime = 5;
+  updateTempoFeedback();
+}
+
+function enterRisingWaterStage() {
+  stage = 3;
+  stage3Elapsed = 0;
+  tempoShiftTimer = 12;
+  stageTempoIndex = -1;
+  targetTempo = 88;
+  tempoBonusEarned = false;
+  spawnTimer = 2;
+  tempoStageLabel.textContent = "STAGE 03 · RISING WATER";
+  stageMetricLabel.textContent = "FLOOD 16%";
+  targetTempoValue.textContent = targetTempo;
+  stageBannerTitle.textContent = "RISING WATER · GET TO THE LIFTS";
+  stageBannerMessage.textContent = "Water is climbing. Reach a moving plate and track the changing tempo.";
+  stageBanner.classList.remove("hidden");
+  stageBannerTime = 6;
   updateTempoFeedback();
 }
 
@@ -126,9 +156,9 @@ function setupPlatforms(rect) {
   const width = rect.width;
   const height = rect.height;
   const settings = [
-    { id: 0, x: 0.24, y: 0.56, span: 0.15, width: 0.19, elevation: 25, cadence: 0.34, phase: 0.2 },
-    { id: 1, x: 0.72, y: 0.63, span: 0.16, width: 0.18, elevation: 34, cadence: 0.48, phase: 2.1 },
-    { id: 2, x: 0.45, y: 0.69, span: 0.19, width: 0.2, elevation: 42, cadence: 0.64, phase: 4.3 }
+    { id: 0, x: 0.24, y: 0.56, span: 0.15, width: 0.19, elevation: 25, cadence: 0.34, phase: 0.2, riseRate: 0.0042 },
+    { id: 1, x: 0.72, y: 0.63, span: 0.16, width: 0.18, elevation: 34, cadence: 0.48, phase: 2.1, riseRate: 0.0042 },
+    { id: 2, x: 0.45, y: 0.69, span: 0.19, width: 0.2, elevation: 42, cadence: 0.64, phase: 4.3, riseRate: 0.0042 }
   ];
 
   platforms.length = 0;
@@ -137,10 +167,13 @@ function setupPlatforms(rect) {
       ...setting,
       x: width * setting.x,
       y: height * setting.y,
+      baseY: height * setting.y,
       width: width * setting.width,
       depth: Math.max(20, height * 0.045),
       baseX: width * setting.x,
-      previousX: width * setting.x
+      previousX: width * setting.x,
+      previousY: height * setting.y,
+      motionPhase: elapsed * setting.cadence + setting.phase
     };
     const halfWidth = platform.width / 2;
     const maxAmplitude = Math.max(0, Math.min(
@@ -148,8 +181,11 @@ function setupPlatforms(rect) {
       width - platform.baseX - halfWidth - 6
     ));
     platform.amplitude = Math.min(width * setting.span, maxAmplitude);
-    platform.x = platform.baseX + Math.sin(elapsed * platform.cadence + platform.phase) * platform.amplitude;
+    platform.motionPhase = elapsed * platform.cadence + platform.phase;
+    platform.x = platform.baseX + Math.sin(platform.motionPhase) * platform.amplitude;
+    platform.y = platform.baseY - Math.min(stage3Elapsed, 70) * height * platform.riseRate;
     platform.previousX = platform.x;
+    platform.previousY = platform.y;
     platforms.push(platform);
   }
 }
@@ -170,7 +206,11 @@ function resetGame() {
   tempoBonusEarned = false;
   stage = 1;
   targetTempo = 78;
+  stage3Elapsed = 0;
+  tempoShiftTimer = 0;
+  stageTempoIndex = 0;
   tempoStageLabel.textContent = "STAGE 01 · CALM TURBINE";
+  stageMetricLabel.textContent = "WINDOW ±4 BPM";
   targetTempoValue.textContent = targetTempo;
   stageBanner.classList.add("hidden");
   stageBannerTime = 0;
@@ -213,8 +253,9 @@ function jump() {
   burst(player.x, player.y, "#66dbe2", 7);
 }
 
-function endGame() {
+function endGame(reason = "System overload") {
   state = "gameover";
+  gameOverTitle.textContent = reason;
   if (score > best) {
     best = Math.floor(score);
     localStorage.setItem("neonDriftBest", best);
@@ -232,6 +273,13 @@ function spawnOrb() {
     radius: 9,
     pulse: Math.random() * Math.PI * 2
   }];
+}
+
+function randomHazardY(height) {
+  if (stage !== 3) return Math.random() * height;
+  const top = height * 0.24;
+  const dryLimit = Math.max(top, getWaterline(height) - height * 0.1);
+  return top + Math.random() * (dryLimit - top);
 }
 
 function spawnHazard() {
@@ -253,11 +301,11 @@ function spawnHazard() {
     }
 
     if (roll < 0.58) {
-      const side = Math.floor(Math.random() * 4);
+      const side = Math.floor(Math.random() * (stage === 3 ? 3 : 4));
       const radius = 20;
       let x, y;
-      if (side === 0) { x = -radius; y = Math.random() * rect.height; }
-      if (side === 1) { x = rect.width + radius; y = Math.random() * rect.height; }
+      if (side === 0) { x = -radius; y = randomHazardY(rect.height); }
+      if (side === 1) { x = rect.width + radius; y = randomHazardY(rect.height); }
       if (side === 2) { x = Math.random() * rect.width; y = -radius; }
       if (side === 3) { x = Math.random() * rect.width; y = rect.height + radius; }
       const angle = Math.atan2(player.y - y, player.x - x);
@@ -275,12 +323,12 @@ function spawnHazard() {
     }
   }
 
-  const side = Math.floor(Math.random() * 4);
+  const side = Math.floor(Math.random() * (stage === 3 ? 3 : 4));
   const radius = 14 + Math.random() * 16;
   let x, y;
 
-  if (side === 0) { x = -radius; y = Math.random() * rect.height; }
-  if (side === 1) { x = rect.width + radius; y = Math.random() * rect.height; }
+  if (side === 0) { x = -radius; y = randomHazardY(rect.height); }
+  if (side === 1) { x = rect.width + radius; y = randomHazardY(rect.height); }
   if (side === 2) { x = Math.random() * rect.width; y = -radius; }
   if (side === 3) { x = Math.random() * rect.width; y = rect.height + radius; }
 
@@ -316,6 +364,24 @@ function update(dt) {
   const rect = canvas.getBoundingClientRect();
   elapsed += dt;
   if (stage === 1 && elapsed >= 30) enterMultiNodeStage();
+  else if (stage === 2 && elapsed >= 60) enterRisingWaterStage();
+  if (stage === 3) {
+    stage3Elapsed += dt;
+    tempoShiftTimer -= dt;
+    if (tempoShiftTimer <= 0) {
+      stageTempoIndex = (stageTempoIndex + 1) % risingStageTempos.length;
+      targetTempo = risingStageTempos[stageTempoIndex];
+      targetTempoValue.textContent = targetTempo;
+      stageBannerTitle.textContent = "TEMPO SHIFT";
+      stageBannerMessage.textContent = `New target: ${targetTempo} BPM. Match the live pendulum.`;
+      stageBanner.classList.remove("hidden");
+      stageBannerTime = 3;
+      tempoShiftTimer = 12;
+      updateTempoFeedback();
+    }
+    const floodPercent = Math.round((1 - getWaterline(rect.height) / rect.height) * 100);
+    stageMetricLabel.textContent = `FLOOD ${floodPercent}%`;
+  }
   if (stageBannerTime > 0) {
     stageBannerTime -= dt;
     if (stageBannerTime <= 0) stageBanner.classList.add("hidden");
@@ -325,12 +391,20 @@ function update(dt) {
 
   for (const platform of platforms) {
     platform.previousX = platform.x;
-    platform.x = platform.baseX + Math.sin(elapsed * platform.cadence + platform.phase) * platform.amplitude;
+    platform.previousY = platform.y;
+    const tempoFactor = stage === 3 ? getLiveTempo() / 78 : 1;
+    platform.motionPhase += dt * platform.cadence * tempoFactor;
+    platform.x = platform.baseX + Math.sin(platform.motionPhase) * platform.amplitude;
+    platform.y = platform.baseY -
+      (stage === 3 ? Math.min(stage3Elapsed, 70) * rect.height * platform.riseRate : 0);
   }
 
   if (player.standingPlatformId !== null) {
     const platform = platforms.find((item) => item.id === player.standingPlatformId);
-    if (platform) player.x += platform.x - platform.previousX;
+    if (platform) {
+      player.x += platform.x - platform.previousX;
+      player.y += platform.y - platform.previousY;
+    }
   }
 
   let dx = 0;
@@ -375,6 +449,12 @@ function update(dt) {
       }
     }
 
+    if (stage === 3 && player.y - player.z + 3 >= getWaterline(rect.height)) {
+      burst(player.x, player.y, "#66dbe2", 28);
+      endGame("Overtaken by water");
+      return;
+    }
+
     if (landingPlatform) {
       player.z = landingPlatform.elevation;
       player.verticalVelocity = 0;
@@ -413,8 +493,11 @@ function update(dt) {
           hazards.splice(i, 1);
           continue;
         }
+        const shadowXRadius = hazard.radius + player.radius;
+        const shadowYRadius = hazard.radius * 0.58 + player.radius;
         if (player.z < 18 &&
-            Math.hypot(hazard.x - player.x, hazard.y - player.y) < hazard.radius + player.radius) {
+            Math.hypot((hazard.x - player.x) / shadowXRadius,
+              (hazard.y - player.y) / shadowYRadius) < 1) {
           burst(player.x, player.y, "#a783db", 28);
           endGame();
           return;
@@ -470,7 +553,7 @@ function update(dt) {
 function drawBackground(rect) {
   const width = rect.width;
   const height = rect.height;
-  const waterline = height * 0.72;
+  const waterline = getWaterline(height);
   const scale = width / 900;
 
   const chamber = ctx.createLinearGradient(0, 0, 0, height);
@@ -642,6 +725,8 @@ function drawBackground(rect) {
   const wheelX = width * 0.5;
   const wheelY = height * 0.345;
   const wheelRadius = Math.min(width * 0.09, height * 0.15);
+  const weightRatio = (pendulumWeight - Number(weightSlider.min)) /
+    (Number(weightSlider.max) - Number(weightSlider.min));
   const swingRate = getLiveTempo() * Math.PI / 60;
   const swingAngle = Math.sin(elapsed * swingRate) * 0.24;
 
@@ -938,8 +1023,8 @@ function draw() {
       ctx.lineWidth = 2;
       ctx.setLineDash([8, 6]);
       ctx.beginPath();
-      ctx.moveTo(-hazard.x, 0);
-      ctx.lineTo(-hazard.x + canvas.getBoundingClientRect().width + 120, 0);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(rect.width + rect.height, 0);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.rotate(-angle);
