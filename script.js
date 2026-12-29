@@ -11,6 +11,8 @@ const startButton = document.getElementById("startButton");
 const restartButton = document.getElementById("restartButton");
 const resumeButton = document.getElementById("resumeButton");
 const pauseButton = document.getElementById("pauseButton");
+const weightSlider = document.getElementById("weightSlider");
+const weightReadout = document.getElementById("weightReadout");
 
 const keys = new Set();
 const player = {
@@ -31,6 +33,7 @@ let state = "start";
 let score = 0;
 let best = Number(localStorage.getItem("neonDriftBest") || 0);
 let elapsed = 0;
+let pendulumWeight = Number(weightSlider.value);
 let spawnTimer = 0;
 let lastTime = performance.now();
 
@@ -383,6 +386,127 @@ function drawBackground(rect) {
   drawTurbine(width * 0.235, height * 0.45, Math.min(width * 0.072, height * 0.13), elapsed * 0.75);
   drawTurbine(width * 0.765, height * 0.45, Math.min(width * 0.072, height * 0.13), -elapsed * 0.62);
 
+  const wheelX = width * 0.5;
+  const wheelY = height * 0.345;
+  const wheelRadius = Math.min(width * 0.09, height * 0.15);
+  const weightRatio = (pendulumWeight - Number(weightSlider.min)) /
+    (Number(weightSlider.max) - Number(weightSlider.min));
+  const swingRate = 1.65 - weightRatio * 0.72;
+  const swingAngle = Math.sin(elapsed * swingRate) * 0.24;
+
+  // The brass winding surrounds a guarded flywheel, driven by a visible spindle.
+  ctx.save();
+  ctx.translate(wheelX, wheelY);
+  ctx.fillStyle = "#101b20";
+  ctx.beginPath();
+  ctx.arc(0, 0, wheelRadius + 13 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#839494";
+  ctx.lineWidth = 6 * scale;
+  ctx.beginPath();
+  ctx.arc(0, 0, wheelRadius + 8 * scale, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = "#26383d";
+  ctx.beginPath();
+  ctx.arc(0, 0, wheelRadius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#b18a4d";
+  ctx.lineWidth = 3 * scale;
+  ctx.beginPath();
+  ctx.arc(0, 0, wheelRadius * 0.83, 0, Math.PI * 2);
+  ctx.stroke();
+
+  for (let coil = 0; coil < 32; coil++) {
+    const angle = coil / 32 * Math.PI * 2;
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.translate(wheelRadius * 0.83, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, wheelRadius * 0.065, wheelRadius * 0.035, 0, 0, Math.PI * 2);
+    ctx.fillStyle = coil % 2 ? "#b7773f" : "#e0aa5b";
+    ctx.fill();
+    ctx.strokeStyle = "#f0ca7c";
+    ctx.lineWidth = 0.8 * scale;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.rotate(elapsed * 0.42);
+  for (let spoke = 0; spoke < 8; spoke++) {
+    ctx.rotate(Math.PI / 4);
+    ctx.strokeStyle = "#64797a";
+    ctx.lineWidth = 5 * scale;
+    ctx.beginPath();
+    ctx.moveTo(wheelRadius * 0.17, 0);
+    ctx.lineTo(wheelRadius * 0.78, 0);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(228, 238, 213, 0.42)";
+    ctx.lineWidth = 1 * scale;
+    ctx.beginPath();
+    ctx.moveTo(wheelRadius * 0.22, -2 * scale);
+    ctx.lineTo(wheelRadius * 0.75, -2 * scale);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.fillStyle = "#17272c";
+  ctx.beginPath();
+  ctx.arc(0, 0, wheelRadius * 0.19, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#f3bb52";
+  ctx.lineWidth = 3 * scale;
+  ctx.stroke();
+  ctx.fillStyle = "#d6e0c3";
+  ctx.beginPath();
+  ctx.arc(0, 0, wheelRadius * 0.055, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // The slider changes the bob's position along the oscillating pendulum rod.
+  const pivotY = wheelY + wheelRadius * 0.48;
+  const bobDistance = height * (0.14 + weightRatio * 0.11);
+  ctx.save();
+  ctx.translate(wheelX, pivotY);
+  ctx.rotate(swingAngle);
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#101b20";
+  ctx.lineWidth = 7 * scale;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, bobDistance);
+  ctx.stroke();
+  ctx.strokeStyle = "#b8c2ad";
+  ctx.lineWidth = 2.5 * scale;
+  ctx.beginPath();
+  ctx.moveTo(-scale, 0);
+  ctx.lineTo(-scale, bobDistance);
+  ctx.stroke();
+  ctx.strokeStyle = "#dfad5d";
+  ctx.lineWidth = 2 * scale;
+  ctx.beginPath();
+  ctx.arc(0, 0, 9 * scale, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.translate(0, bobDistance);
+  ctx.shadowColor = "rgba(243, 187, 82, 0.55)";
+  ctx.shadowBlur = 12 * scale;
+  ctx.fillStyle = "#26383d";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 15 * scale, 11 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#f3bb52";
+  ctx.lineWidth = 3 * scale;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#d9a24f";
+  ctx.fillRect(-18 * scale, -3 * scale, 36 * scale, 6 * scale);
+  ctx.fillStyle = "#f5d17b";
+  ctx.beginPath();
+  ctx.arc(0, 0, 3 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
   // Steel grates and the yellow-black hazard edge around the water basin.
   ctx.fillStyle = "#46565a";
   ctx.fillRect(0, waterline - 7 * scale, width, 15 * scale);
@@ -610,6 +734,10 @@ startButton.addEventListener("click", startGame);
 restartButton.addEventListener("click", startGame);
 resumeButton.addEventListener("click", togglePause);
 pauseButton.addEventListener("click", togglePause);
+weightSlider.addEventListener("input", () => {
+  pendulumWeight = Number(weightSlider.value);
+  weightReadout.textContent = `${pendulumWeight}%`;
+});
 window.addEventListener("resize", resizeCanvas);
 
 resizeCanvas();
