@@ -101,6 +101,16 @@ body {
   color: var(--lime);
 }
 
+.instant-restart-button {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.instant-restart-button:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 3px;
+}
+
 .game-card {
   position: relative;
   aspect-ratio: 900 / 520;

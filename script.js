@@ -15,6 +15,14 @@ const startTitle = startOverlay.querySelector("h1");
 const restartButton = document.getElementById("restartButton");
 const resumeButton = document.getElementById("resumeButton");
 const pauseButton = document.getElementById("pauseButton");
+const instantRestartButton = document.createElement("button");
+instantRestartButton.className = "icon-button instant-restart-button";
+instantRestartButton.type = "button";
+instantRestartButton.textContent = "↻";
+instantRestartButton.title = "Restart current level (R)";
+instantRestartButton.setAttribute("aria-label", "Restart current level");
+instantRestartButton.hidden = true;
+pauseButton.parentElement.insertBefore(instantRestartButton, pauseButton);
 const weightSlider = document.getElementById("weightSlider");
 const weightReadout = document.getElementById("weightReadout");
 const tempoPanel = document.getElementById("tempoPanel");
@@ -649,9 +657,16 @@ function startGame() {
   gameOverOverlay.classList.add("hidden");
   gameOverOverlay.classList.remove("victory");
   pauseOverlay.classList.add("hidden");
+  instantRestartButton.hidden = false;
   pauseButton.textContent = "II";
   lastTime = performance.now();
   updateTempoFeedback();
+}
+
+function restartCurrentLevel() {
+  if (state === "start") return;
+  selectedLevel = stage;
+  startGame();
 }
 
 function unlockNextLevel(nextLevel) {
@@ -2173,6 +2188,11 @@ window.addEventListener("keydown", (event) => {
     if (!event.repeat) jump();
   } else if (key === "p") {
     togglePause();
+  } else if (key === "r") {
+    if (!event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      restartCurrentLevel();
+    }
   } else {
     keys.add(key);
   }
@@ -2213,8 +2233,10 @@ levelSelectButton.addEventListener("click", () => {
   gameOverOverlay.classList.add("hidden");
   gameOverOverlay.classList.remove("victory");
   startOverlay.classList.remove("hidden");
+  instantRestartButton.hidden = true;
   refreshLevelPicker();
 });
+instantRestartButton.addEventListener("click", restartCurrentLevel);
 startButton.addEventListener("click", startGame);
 restartButton.addEventListener("click", startGame);
 resumeButton.addEventListener("click", togglePause);
