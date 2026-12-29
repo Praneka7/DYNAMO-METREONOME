@@ -54,10 +54,13 @@ let stage = 1;
 let stageBannerTime = 0;
 let stage3Elapsed = 0;
 let stage4Elapsed = 0;
+let stage5Elapsed = 0;
 let tempoShiftTimer = 0;
 let stageTempoIndex = 0;
+let electricCycle = -1;
 const risingStageTempos = [68, 94, 76, 88, 62, 82];
 const brokenStageTempos = [64, 92, 72, 96, 78, 58];
+const electricStageTempos = [90, 64, 82, 72, 96, 58];
 let spawnTimer = 0;
 let lastTime = performance.now();
 
@@ -106,6 +109,19 @@ function getWaterline(height) {
   return height * (0.84 - riseProgress * 0.43);
 }
 
+function getElectricState() {
+  const cycleDuration = 10;
+  const phase = stage5Elapsed % cycleDuration;
+  return {
+    cycle: Math.floor(stage5Elapsed / cycleDuration),
+    phase,
+    warning: phase < 7,
+    active: phase >= 7 && phase < 9,
+    platformIndex: Math.floor(stage5Elapsed / cycleDuration) % platforms.length,
+    countdown: phase < 7 ? 7 - phase : phase < 9 ? 9 - phase : cycleDuration - phase
+  };
+}
+
 function enterMultiNodeStage() {
   stage = 2;
   targetTempo = 84;
@@ -151,6 +167,23 @@ function enterBrokenFlywheelStage() {
   targetTempoValue.textContent = targetTempo;
   stageBannerTitle.textContent = "BROKEN FLYWHEEL · HOLD ON";
   stageBannerMessage.textContent = "Lift plates shudder in surges. Follow the shifting tempo and jump through the wobble.";
+  stageBanner.classList.remove("hidden");
+  stageBannerTime = 6;
+  updateTempoFeedback();
+}
+
+function enterElectricSurgeStage() {
+  stage = 5;
+  stage5Elapsed = 0;
+  electricCycle = -1;
+  targetTempo = electricStageTempos[0];
+  tempoBonusEarned = false;
+  spawnTimer = 1.5;
+  tempoStageLabel.textContent = "STAGE 05 · ELECTRIC SURGE";
+  stageMetricLabel.textContent = "SAFE LIFT READY";
+  targetTempoValue.textContent = targetTempo;
+  stageBannerTitle.textContent = "ELECTRIC SURGE · FIND SAFE LIFT";
+  stageBannerMessage.textContent = "Ride the marked moving plate before each chamber-wide surge.";
   stageBanner.classList.remove("hidden");
   stageBannerTime = 6;
   updateTempoFeedback();
@@ -228,8 +261,10 @@ function resetGame() {
   targetTempo = 78;
   stage3Elapsed = 0;
   stage4Elapsed = 0;
+  stage5Elapsed = 0;
   tempoShiftTimer = 0;
   stageTempoIndex = 0;
+  electricCycle = -1;
   tempoStageLabel.textContent = "STAGE 01 · CALM TURBINE";
   stageMetricLabel.textContent = "WINDOW ±4 BPM";
   targetTempoValue.textContent = targetTempo;
@@ -297,7 +332,7 @@ function spawnOrb() {
 }
 
 function randomHazardY(height) {
-  if (stage !== 3) return Math.random() * height;
+  if (stage < 3) return Math.random() * height;
   const top = height * 0.24;
   const dryLimit = Math.max(top, getWaterline(height) - height * 0.1);
   return top + Math.random() * (dryLimit - top);
@@ -305,14 +340,16 @@ function randomHazardY(height) {
 
 function spawnHazard() {
   const rect = canvas.getBoundingClientRect();
-  if (stage === 2) {
+  if (stage >= 2) {
     const roll = Math.random();
     if (roll < 0.3) {
       hazards.push({
         type: "shadow",
         phase: "warning",
         x: rect.width * (0.18 + Math.random() * 0.64),
-        y: rect.height * (0.3 + Math.random() * 0.36),
+        y: stage >= 3
+          ? randomHazardY(rect.height)
+          : rect.height * (0.3 + Math.random() * 0.36),
         radius: 34 + Math.random() * 18,
         warning: 1.15,
         life: 2.25,
@@ -322,7 +359,7 @@ function spawnHazard() {
     }
 
     if (roll < 0.58) {
-      const side = Math.floor(Math.random() * (stage === 3 ? 3 : 4));
+      const side = Math.floor(Math.random() * (stage >= 3 ? 3 : 4));
       const radius = 20;
       let x, y;
       if (side === 0) { x = -radius; y = randomHazardY(rect.height); }
@@ -344,7 +381,7 @@ function spawnHazard() {
     }
   }
 
-  const side = Math.floor(Math.random() * (stage === 3 ? 3 : 4));
+  const side = Math.floor(Math.random() * (stage >= 3 ? 3 : 4));
   const radius = 14 + Math.random() * 16;
   let x, y;
 
@@ -387,6 +424,7 @@ function update(dt) {
   if (stage === 1 && elapsed >= 30) enterMultiNodeStage();
   else if (stage === 2 && elapsed >= 60) enterRisingWaterStage();
   else if (stage === 3 && stage3Elapsed >= 90) enterBrokenFlywheelStage();
+  else if (stage === 4 && stage4Elapsed >= 45) enterElectricSurgeStage();
   if (stage === 3) {
     stage3Elapsed += dt;
     tempoShiftTimer -= dt;
@@ -416,6 +454,28 @@ function update(dt) {
       stageBannerTime = 3;
       tempoShiftTimer = 8;
       updateTempoFeedback();
+    }
+  } else if (stage === 5) {
+    stage5Elapsed += dt;
+    const electric = getElectricState();
+    if (electric.cycle !== electricCycle) {
+      electricCycle = electric.cycle;
+      targetTempo = electricStageTempos[electric.cycle % electricStageTempos.length];
+      targetTempoValue.textContent = targetTempo;
+      const safeLift = electric.platformIndex + 1;
+      stageBannerTitle.textContent = "ELECTRIC SURGE CHARGING";
+      stageBannerMessage.textContent = `Ride SAFE LIFT 0${safeLift}. Target tempo ${targetTempo} BPM.`;
+      stageBanner.classList.remove("hidden");
+      stageBannerTime = 3;
+      updateTempoFeedback();
+    }
+
+    if (electric.active) {
+      stageMetricLabel.textContent = `SURGE ${Math.ceil(electric.countdown)}s`;
+    } else if (electric.warning) {
+      stageMetricLabel.textContent = `CHARGE ${Math.ceil(electric.countdown)}s`;
+    } else {
+      stageMetricLabel.textContent = "SAFE LIFT SWAP";
     }
   }
   if (stageBannerTime > 0) {
@@ -493,6 +553,21 @@ function update(dt) {
       burst(player.x, player.y, "#66dbe2", 28);
       endGame("Overtaken by water");
       return;
+    }
+
+    if (stage === 5) {
+      const electric = getElectricState();
+      if (electric.active) {
+        const safePlatform = platforms[electric.platformIndex];
+        const safeRadius = Math.min(safePlatform.width * 0.42, 70);
+        const isSheltered = player.standingPlatformId === safePlatform.id &&
+          Math.hypot(player.x - safePlatform.x, player.y - safePlatform.y) <= safeRadius;
+        if (!isSheltered) {
+          burst(player.x, player.y, "#66dbe2", 24);
+          endGame("Caught in the electric surge");
+          return;
+        }
+      }
     }
 
     if (landingPlatform) {
@@ -735,7 +810,7 @@ function drawBackground(rect) {
     ctx.restore();
   };
 
-  if (stage === 2) {
+  if (stage >= 2) {
     ctx.lineCap = "round";
     ctx.strokeStyle = "#101b20";
     ctx.lineWidth = 18 * scale;
@@ -758,7 +833,7 @@ function drawBackground(rect) {
 
   drawTurbine(width * 0.235, height * 0.45, Math.min(width * 0.072, height * 0.13), elapsed * 0.75);
   drawTurbine(width * 0.765, height * 0.45, Math.min(width * 0.072, height * 0.13), -elapsed * 0.62);
-  if (stage === 2) {
+  if (stage >= 2) {
     drawTurbine(width * 0.5, height * 0.56, Math.min(width * 0.05, height * 0.1), elapsed * 1.08);
   }
 
@@ -1016,10 +1091,74 @@ function drawMovingPlatforms(rect) {
   }
 }
 
+function drawElectricSurge(rect) {
+  if (stage !== 5) return;
+  const electric = getElectricState();
+  const safePlatform = platforms[electric.platformIndex];
+  const safeRadius = Math.min(safePlatform.width * 0.42, 70);
+  const active = electric.active;
+  const boltPaths = [
+    [rect.width * 0.04, rect.height * 0.16, rect.width * 0.94, rect.height * 0.66],
+    [rect.width * 0.96, rect.height * 0.18, rect.width * 0.08, rect.height * 0.64],
+    [rect.width * 0.18, rect.height * 0.12, rect.width * 0.82, rect.height * 0.62]
+  ];
+
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = active ? "rgba(112, 239, 255, 0.92)" : "rgba(102, 219, 226, 0.32)";
+  ctx.lineWidth = active ? 2.5 : 1.2;
+  ctx.shadowColor = "#66dbe2";
+  ctx.shadowBlur = active ? 23 : 8;
+  ctx.setLineDash(active ? [] : [7, 9]);
+
+  for (let bolt = 0; bolt < boltPaths.length; bolt++) {
+    const [x1, y1, x2, y2] = boltPaths[bolt];
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    for (let segment = 1; segment <= 12; segment++) {
+      const progress = segment / 12;
+      const x = x1 + (x2 - x1) * progress;
+      const y = y1 + (y2 - y1) * progress;
+      const jitter = active ? 16 : 5;
+      const offset = segment === 12 || segment === 0
+        ? 0
+        : Math.sin(stage5Elapsed * 19 + bolt * 7 + segment * 2.3) * jitter;
+      ctx.lineTo(x + offset, y - offset * 0.6);
+    }
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.shadowBlur = 0;
+
+  const zoneY = safePlatform.y - safePlatform.elevation;
+  const pulse = 1 + Math.sin(stage5Elapsed * 7) * 0.06;
+  ctx.translate(safePlatform.x, zoneY);
+  ctx.fillStyle = active ? "rgba(102, 219, 226, 0.28)" : "rgba(102, 219, 226, 0.11)";
+  ctx.beginPath();
+  ctx.arc(0, 0, safeRadius * pulse, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = active ? "#b9fff4" : "#66dbe2";
+  ctx.lineWidth = active ? 3 : 2;
+  ctx.setLineDash(active ? [] : [6, 5]);
+  ctx.beginPath();
+  ctx.arc(0, 0, safeRadius * pulse, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#e9fff7";
+  ctx.font = '8px "DM Mono", monospace';
+  ctx.textAlign = "center";
+  ctx.shadowColor = "#66dbe2";
+  ctx.shadowBlur = active ? 12 : 5;
+  ctx.fillText(`SAFE LIFT 0${safePlatform.id + 1}`, 0, -safeRadius - 7);
+  ctx.restore();
+}
+
 function draw() {
   const rect = canvas.getBoundingClientRect();
   drawBackground(rect);
   drawMovingPlatforms(rect);
+  drawElectricSurge(rect);
 
   for (let i = player.trail.length - 1; i >= 0; i--) {
     const point = player.trail[i];
