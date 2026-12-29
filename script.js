@@ -8,6 +8,7 @@ const gameOverTitle = document.getElementById("gameOverTitle");
 const startOverlay = document.getElementById("startOverlay");
 const pauseOverlay = document.getElementById("pauseOverlay");
 const gameOverOverlay = document.getElementById("gameOverOverlay");
+const gameOverEyebrow = gameOverOverlay.querySelector(".eyebrow");
 const startButton = document.getElementById("startButton");
 const restartButton = document.getElementById("restartButton");
 const resumeButton = document.getElementById("resumeButton");
@@ -59,6 +60,7 @@ let stage6Elapsed = 0;
 let stage7Elapsed = 0;
 let stage8Elapsed = 0;
 let stage9Elapsed = 0;
+let stage10Elapsed = 0;
 let tempoShiftTimer = 0;
 let stageTempoIndex = 0;
 let electricCycle = -1;
@@ -69,6 +71,7 @@ const tunnelStageTempos = [80, 66, 92, 72, 86, 60];
 const shadowStageTempos = [84, 66, 94, 72, 88, 60];
 const torqueStormTempos = [96, 60, 88, 68, 92, 74];
 const mechanicalChaosTempos = [96, 60, 88, 66, 94, 72, 82];
+const finalStageTempos = [96, 58, 86, 64, 92, 72, 52, 84];
 let spawnTimer = 0;
 let lastTime = performance.now();
 
@@ -112,6 +115,9 @@ function updateTempoFeedback() {
 }
 
 function getWaterline(height) {
+  if (stage === 10) {
+    return height * (0.34 - Math.min(stage10Elapsed / 60, 1) * 0.07);
+  }
   if (stage >= 6) return height * 0.34;
   if (stage < 3) return height * 0.72;
   const riseProgress = Math.min(stage3Elapsed / 70, 1);
@@ -120,13 +126,14 @@ function getWaterline(height) {
 
 function getElectricState() {
   const cycleDuration = 10;
-  const phase = stage5Elapsed % cycleDuration;
+  const electricElapsed = stage === 10 ? stage10Elapsed : stage5Elapsed;
+  const phase = electricElapsed % cycleDuration;
   return {
-    cycle: Math.floor(stage5Elapsed / cycleDuration),
+    cycle: Math.floor(electricElapsed / cycleDuration),
     phase,
     warning: phase < 7,
     active: phase >= 7 && phase < 9,
-    platformIndex: Math.floor(stage5Elapsed / cycleDuration) % platforms.length,
+    platformIndex: Math.floor(electricElapsed / cycleDuration) % 3,
     countdown: phase < 7 ? 7 - phase : phase < 9 ? 9 - phase : cycleDuration - phase
   };
 }
@@ -277,6 +284,14 @@ function getChaosChaseSpeed() {
   return Math.min(245, 125 + stage9Elapsed * 1.7);
 }
 
+function getFinalChaseSpeed() {
+  return Math.min(270, 150 + stage10Elapsed * 1.6);
+}
+
+function getFinalBackspinSpeed() {
+  return Math.min(290, 190 + stage10Elapsed * 1.35);
+}
+
 function enterMechanicalChaosStage() {
   stage = 9;
   stage9Elapsed = 0;
@@ -292,6 +307,26 @@ function enterMechanicalChaosStage() {
   stageBannerMessage.textContent = "Shadows, chasers, torque, and backspin overlap. Match the shifting beat and keep moving.";
   stageBanner.classList.remove("hidden");
   stageBannerTime = 6;
+  updateTempoFeedback();
+}
+
+function enterFinalTurbineStage() {
+  stage = 10;
+  stage10Elapsed = 0;
+  tempoShiftTimer = 5.5;
+  stageTempoIndex = 0;
+  targetTempo = finalStageTempos[0];
+  tempoBonusEarned = false;
+  electricCycle = 0;
+  spawnTimer = 1.5;
+  hazards.length = 0;
+  tempoStageLabel.textContent = "STAGE 10 · FINAL TURBINE";
+  stageMetricLabel.textContent = "SURVIVE 60s · SAFE 01";
+  targetTempoValue.textContent = targetTempo;
+  stageBannerTitle.textContent = "FINAL TURBINE · SURVIVE";
+  stageBannerMessage.textContent = "Hold the core for 60 seconds. Ride the safe lift, climb above the flood, and survive every hazard.";
+  stageBanner.classList.remove("hidden");
+  stageBannerTime = 7;
   updateTempoFeedback();
 }
 
@@ -404,6 +439,7 @@ function resetGame() {
   stage7Elapsed = 0;
   stage8Elapsed = 0;
   stage9Elapsed = 0;
+  stage10Elapsed = 0;
   tempoShiftTimer = 0;
   stageTempoIndex = 0;
   electricCycle = -1;
@@ -452,9 +488,11 @@ function jump() {
   burst(player.x, player.y, "#66dbe2", 7);
 }
 
-function endGame(reason = "System overload") {
+function endGame(reason = "System overload", completed = false) {
   state = "gameover";
   gameOverTitle.textContent = reason;
+  gameOverEyebrow.textContent = completed ? "SURVIVAL COMPLETE" : "RUN OVER";
+  restartButton.textContent = completed ? "RUN AGAIN" : "TRY AGAIN";
   if (score > best) {
     best = Math.floor(score);
     localStorage.setItem("neonDriftBest", best);
@@ -485,7 +523,9 @@ function spawnHazard() {
   const rect = canvas.getBoundingClientRect();
   if (stage >= 2) {
     const roll = Math.random();
-    if ((stage === 8 && roll < 0.72) || (stage === 9 && roll < 0.22)) {
+    if ((stage === 8 && roll < 0.72) ||
+        (stage === 9 && roll < 0.22) ||
+        (stage === 10 && roll < 0.18)) {
       const side = Math.floor(Math.random() * 3);
       const radius = 22;
       let x, y;
@@ -493,9 +533,9 @@ function spawnHazard() {
       if (side === 1) { x = rect.width - radius; y = randomHazardY(rect.height); }
       if (side === 2) { x = Math.random() * rect.width; y = radius; }
       const angle = Math.atan2(player.y - y, player.x - x);
-      const speed = stage === 9
-        ? Math.min(280, 180 + stage9Elapsed * 1.1)
-        : getBackspinSpeed();
+      const speed = stage === 10
+        ? getFinalBackspinSpeed()
+        : stage === 9 ? Math.min(280, 180 + stage9Elapsed * 1.1) : getBackspinSpeed();
       hazards.push({
         type: "backspin",
         phase: "warning",
@@ -511,7 +551,8 @@ function spawnHazard() {
     }
 
     if ((stage === 7 && roll < 0.56) ||
-        (stage === 9 && roll >= 0.22 && roll < 0.43)) {
+        (stage === 9 && roll >= 0.22 && roll < 0.43) ||
+        (stage === 10 && roll >= 0.18 && roll < 0.36)) {
       const side = Math.floor(Math.random() * 3);
       const radius = 18;
       let x, y;
@@ -519,7 +560,9 @@ function spawnHazard() {
       if (side === 1) { x = rect.width - radius; y = randomHazardY(rect.height); }
       if (side === 2) { x = Math.random() * rect.width; y = radius; }
       const angle = Math.atan2(player.y - y, player.x - x);
-      const speed = stage === 9 ? getChaosChaseSpeed() : getShadowChaseSpeed();
+      const speed = stage === 10
+        ? getFinalChaseSpeed()
+        : stage === 9 ? getChaosChaseSpeed() : getShadowChaseSpeed();
       hazards.push({
         type: "chaser",
         phase: "warning",
@@ -533,7 +576,8 @@ function spawnHazard() {
     }
 
     if ((stage === 9 && roll >= 0.43 && roll < 0.65) ||
-        (stage !== 9 && roll < 0.3)) {
+        (stage === 10 && roll >= 0.36 && roll < 0.54) ||
+        (stage !== 9 && stage !== 10 && roll < 0.3)) {
       hazards.push({
         type: "shadow",
         phase: "warning",
@@ -550,7 +594,8 @@ function spawnHazard() {
     }
 
     if ((stage === 9 && roll >= 0.65 && roll < 0.88) ||
-        (stage !== 9 && roll < 0.58)) {
+        (stage === 10 && roll >= 0.54 && roll < 0.76) ||
+        (stage !== 9 && stage !== 10 && roll < 0.58)) {
       const side = Math.floor(Math.random() * (stage >= 3 ? 3 : 4));
       const radius = 20;
       let x, y;
@@ -559,9 +604,11 @@ function spawnHazard() {
       if (side === 2) { x = Math.random() * rect.width; y = -radius; }
       if (side === 3) { x = Math.random() * rect.width; y = rect.height + radius; }
       const angle = Math.atan2(player.y - y, player.x - x);
-      const speed = stage === 9
-        ? Math.min(230, 145 + Math.random() * 38 + stage9Elapsed * 0.35)
-        : 145 + Math.random() * 38;
+      const speed = stage === 10
+        ? Math.min(250, 170 + Math.random() * 38 + stage10Elapsed * 0.4)
+        : stage === 9
+          ? Math.min(230, 145 + Math.random() * 38 + stage9Elapsed * 0.35)
+          : 145 + Math.random() * 38;
       hazards.push({
         type: "torque",
         phase: "warning",
@@ -587,7 +634,9 @@ function spawnHazard() {
   const angle = Math.atan2(player.y - y, player.x - x);
   const speed = stage === 1
     ? Math.min(82, 38 + elapsed * 0.22 + Math.random() * 16)
-    : Math.min(112, 62 + elapsed * 0.18 + Math.random() * 20);
+    : stage === 10
+      ? Math.min(155, 90 + stage10Elapsed * 0.8 + Math.random() * 20)
+      : Math.min(112, 62 + elapsed * 0.18 + Math.random() * 20);
   hazards.push({
     type: "debris",
     x, y, radius,
@@ -623,6 +672,7 @@ function update(dt) {
   else if (stage === 6 && stage6Elapsed >= 35) enterShadowChaseStage();
   else if (stage === 7 && stage7Elapsed >= 40) enterTorqueStormStage();
   else if (stage === 8 && stage8Elapsed >= 40) enterMechanicalChaosStage();
+  else if (stage === 9 && stage9Elapsed >= 45) enterFinalTurbineStage();
   if (stage === 3) {
     stage3Elapsed += dt;
     tempoShiftTimer -= dt;
@@ -735,6 +785,43 @@ function update(dt) {
       updateTempoFeedback();
     }
     stageMetricLabel.textContent = `MIX ${Math.ceil(tempoShiftTimer)}s`;
+  } else if (stage === 10) {
+    stage10Elapsed += dt;
+    if (stage10Elapsed >= 60) {
+      endGame("TURBINE STABILIZED", true);
+      return;
+    }
+
+    tempoShiftTimer -= dt;
+    if (tempoShiftTimer <= 0) {
+      stageTempoIndex = (stageTempoIndex + 1) % finalStageTempos.length;
+      targetTempo = finalStageTempos[stageTempoIndex];
+      targetTempoValue.textContent = targetTempo;
+      stageBannerTitle.textContent = "CORE TEMPO SHIFT";
+      stageBannerMessage.textContent = `Target ${targetTempo} BPM. Hold the beat through the final surge.`;
+      stageBanner.classList.remove("hidden");
+      stageBannerTime = 3;
+      tempoShiftTimer = 5.5;
+      updateTempoFeedback();
+    }
+
+    const electric = getElectricState();
+    if (electric.cycle !== electricCycle) {
+      electricCycle = electric.cycle;
+      stageBannerTitle.textContent = "SURGE · FIND SAFE LIFT";
+      stageBannerMessage.textContent = `Ride SAFE LIFT 0${electric.platformIndex + 1} before the chamber discharges.`;
+      stageBanner.classList.remove("hidden");
+      stageBannerTime = 3;
+    }
+
+    const safeLift = `SAFE 0${electric.platformIndex + 1}`;
+    if (electric.active) {
+      stageMetricLabel.textContent = `SURGE ${Math.ceil(electric.countdown)}s · ${safeLift}`;
+    } else if (electric.warning) {
+      stageMetricLabel.textContent = `CHARGE ${Math.ceil(electric.countdown)}s · ${safeLift}`;
+    } else {
+      stageMetricLabel.textContent = `SURVIVE ${Math.ceil(60 - stage10Elapsed)}s`;
+    }
   }
   if (stageBannerTime > 0) {
     stageBannerTime -= dt;
@@ -753,14 +840,21 @@ function update(dt) {
         (3 + 5 * (0.5 + 0.5 * Math.sin(stage4Elapsed * 1.7)))
       : stage === 9
         ? Math.sin(stage9Elapsed * 11 + platform.phase) * (4 + 3 * Math.sin(stage9Elapsed * 2.3))
+        : stage === 10
+          ? Math.sin(stage10Elapsed * 13 + platform.phase) * (5 + 4 * Math.sin(stage10Elapsed * 2.7))
         : 0;
     platform.surge = (stage === 4 && Math.sin(stage4Elapsed * 1.7 + platform.phase) > 0.45) ||
-      (stage === 9 && Math.sin(stage9Elapsed * 2.3 + platform.phase) > 0.2);
+      (stage === 9 && Math.sin(stage9Elapsed * 2.3 + platform.phase) > 0.2) ||
+      (stage === 10 && Math.sin(stage10Elapsed * 2.7 + platform.phase) > 0.15);
     platform.x = platform.baseX + Math.sin(platform.motionPhase) * platform.amplitude + shake;
     platform.y = platform.baseY -
       (stage >= 3 ? Math.min(stage3Elapsed, 70) * rect.height * platform.riseRate : 0) +
       (stage === 4 ? Math.sin(stage4Elapsed * 8 + platform.phase) * 4 : 0) +
-      (stage === 9 ? Math.sin(stage9Elapsed * 7 + platform.phase) * 5 : 0);
+      (stage === 9 ? Math.sin(stage9Elapsed * 7 + platform.phase) * 5 : 0) +
+      (!platform.tunnel && stage === 10
+        ? -rect.height * (0.08 + Math.min(stage10Elapsed, 60) * 0.0005)
+        : 0) +
+      (stage === 10 ? Math.sin(stage10Elapsed * 9 + platform.phase) * 7 : 0);
   }
 
   if (player.standingPlatformId !== null) {
@@ -813,25 +907,11 @@ function update(dt) {
       }
     }
 
-    if (stage >= 3 && player.y - player.z + 3 >= getWaterline(rect.height)) {
+    if (stage >= 3 && !(stage === 10 && stage10Elapsed < 4) &&
+        player.y - player.z + 3 >= getWaterline(rect.height)) {
       burst(player.x, player.y, "#66dbe2", 28);
       endGame("Overtaken by water");
       return;
-    }
-
-    if (stage === 5) {
-      const electric = getElectricState();
-      if (electric.active) {
-        const safePlatform = platforms[electric.platformIndex];
-        const safeRadius = Math.min(safePlatform.width * 0.42, 70);
-        const isSheltered = player.standingPlatformId === safePlatform.id &&
-          Math.hypot(player.x - safePlatform.x, player.y - safePlatform.y) <= safeRadius;
-        if (!isSheltered) {
-          burst(player.x, player.y, "#66dbe2", 24);
-          endGame("Caught in the electric surge");
-          return;
-        }
-      }
     }
 
     if (landingPlatform) {
@@ -846,6 +926,28 @@ function update(dt) {
       player.grounded = true;
       player.standingPlatformId = null;
       burst(player.x, player.y, "#66dbe2", 5);
+    }
+  }
+
+  if (stage === 10 && stage10Elapsed >= 4 &&
+      player.y - player.z + 3 >= getWaterline(rect.height)) {
+    burst(player.x, player.y, "#66dbe2", 28);
+    endGame("Overtaken by the final flood");
+    return;
+  }
+
+  if (stage === 5 || stage === 10) {
+    const electric = getElectricState();
+    if (electric.active) {
+      const safePlatform = platforms[electric.platformIndex];
+      const safeRadius = Math.min(safePlatform.width * 0.42, 70);
+      const isSheltered = player.standingPlatformId === safePlatform.id &&
+        Math.hypot(player.x - safePlatform.x, player.y - safePlatform.y) <= safeRadius;
+      if (!isSheltered) {
+        burst(player.x, player.y, "#66dbe2", 24);
+        endGame("Caught in the electric surge");
+        return;
+      }
     }
   }
 
@@ -864,6 +966,9 @@ function update(dt) {
     } else if (stage === 9) {
       if (Math.random() < 0.45) spawnHazard();
       spawnTimer = Math.max(0.72, 1.1 - stage9Elapsed * 0.006);
+    } else if (stage === 10) {
+      if (Math.random() < 0.3) spawnHazard();
+      spawnTimer = Math.max(0.62, 1.15 - stage10Elapsed * 0.007);
     } else {
       spawnTimer = Math.max(1.25, 2.4 - elapsed * 0.006);
     }
@@ -904,7 +1009,9 @@ function update(dt) {
       );
       const maxTurn = 2.7 * dt;
       const turnedAngle = currentAngle + Math.max(-maxTurn, Math.min(maxTurn, angleDelta));
-      const speed = getShadowChaseSpeed();
+      const speed = stage === 10
+        ? getFinalChaseSpeed()
+        : stage === 9 ? getChaosChaseSpeed() : getShadowChaseSpeed();
       hazard.vx = Math.cos(turnedAngle) * speed;
       hazard.vy = Math.sin(turnedAngle) * speed;
     }
@@ -1230,7 +1337,9 @@ function drawBackground(rect) {
       ? elapsed * 0.42 - stage8Elapsed * 2.4 + Math.sin(stage8Elapsed * 8) * 0.08
       : stage === 9
         ? elapsed * 0.42 - stage9Elapsed * (2.1 + Math.sin(stage9Elapsed * 2.7) * 0.4)
-      : elapsed * 0.42;
+        : stage === 10
+          ? elapsed * 0.42 - stage10Elapsed * (2.6 + Math.sin(stage10Elapsed * 3.1) * 0.6)
+          : elapsed * 0.42;
   ctx.save();
   ctx.rotate(flywheelSpin);
   for (let spoke = 0; spoke < 8; spoke++) {
@@ -1445,7 +1554,8 @@ function drawMovingPlatforms(rect) {
 }
 
 function drawElectricSurge(rect) {
-  if (stage !== 5) return;
+  if (stage !== 5 && stage !== 10) return;
+  const surgeElapsed = stage === 10 ? stage10Elapsed : stage5Elapsed;
   const electric = getElectricState();
   const safePlatform = platforms[electric.platformIndex];
   const safeRadius = Math.min(safePlatform.width * 0.42, 70);
@@ -1476,7 +1586,7 @@ function drawElectricSurge(rect) {
       const jitter = active ? 16 : 5;
       const offset = segment === 12 || segment === 0
         ? 0
-        : Math.sin(stage5Elapsed * 19 + bolt * 7 + segment * 2.3) * jitter;
+        : Math.sin(surgeElapsed * 19 + bolt * 7 + segment * 2.3) * jitter;
       ctx.lineTo(x + offset, y - offset * 0.6);
     }
     ctx.stroke();
@@ -1485,7 +1595,7 @@ function drawElectricSurge(rect) {
   ctx.shadowBlur = 0;
 
   const zoneY = safePlatform.y - safePlatform.elevation;
-  const pulse = 1 + Math.sin(stage5Elapsed * 7) * 0.06;
+  const pulse = 1 + Math.sin(surgeElapsed * 7) * 0.06;
   ctx.translate(safePlatform.x, zoneY);
   ctx.fillStyle = active ? "rgba(102, 219, 226, 0.28)" : "rgba(102, 219, 226, 0.11)";
   ctx.beginPath();
@@ -1539,6 +1649,16 @@ function draw() {
     chaosVeil.addColorStop(0, "rgba(140, 94, 36, 0.01)");
     chaosVeil.addColorStop(1, `rgba(140, 94, 36, ${chaosPulse})`);
     ctx.fillStyle = chaosVeil;
+    ctx.fillRect(0, 0, rect.width, rect.height);
+  } else if (stage === 10) {
+    const corePulse = 0.18 + Math.sin(stage10Elapsed * 5) * 0.06;
+    const coreVeil = ctx.createRadialGradient(
+      rect.width * 0.5, rect.height * 0.5, rect.width * 0.04,
+      rect.width * 0.5, rect.height * 0.5, rect.width * 0.78
+    );
+    coreVeil.addColorStop(0, "rgba(102, 219, 226, 0.02)");
+    coreVeil.addColorStop(1, `rgba(102, 219, 226, ${corePulse})`);
+    ctx.fillStyle = coreVeil;
     ctx.fillRect(0, 0, rect.width, rect.height);
   }
 
