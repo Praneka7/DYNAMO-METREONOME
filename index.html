@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Neo Drift</title>
+  <title>Hydro Pit: Turbine Run</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -11,12 +11,12 @@
     <header class="topbar">
       <div class="brand">
         <span class="brand-mark"></span>
-        <span>NEON DRIFT</span>
+        <span>HYDRO PIT</span>
       </div>
       <button id="pauseButton" class="icon-button" type="button" aria-label="Pause game">II</button>
     </header>
 
-    <section class="game-card" aria-label="Neon Drift game">
+    <section class="game-card" aria-label="Hydroelectric turbine pit game">
       <canvas id="gameCanvas" width="900" height="520"></canvas>
 
       <div class="hud">
@@ -32,10 +32,10 @@
 
       <div id="startOverlay" class="overlay">
         <div class="overlay-panel">
-          <p class="eyebrow">ARCADE RUN</p>
-          <h1>NEON<br><em>DRIFT</em></h1>
-          <p class="instructions">Move with <strong>WASD</strong> or <strong>arrow keys</strong><br>Collect energy. Avoid the void.</p>
-          <button id="startButton" class="primary-button" type="button">START RUN</button>
+          <p class="eyebrow">TURBINE CHAMBER</p>
+          <h1>HYDRO<br><em>PIT</em></h1>
+          <p class="instructions">Move with <strong>WASD</strong> or <strong>arrow keys</strong><br>Collect charge. Avoid turbine debris.</p>
+          <button id="startButton" class="primary-button" type="button">ENTER THE PIT</button>
         </div>
       </div>
 
@@ -50,7 +50,7 @@
       <div id="gameOverOverlay" class="overlay hidden">
         <div class="overlay-panel">
           <p class="eyebrow">RUN OVER</p>
-          <h2 id="gameOverTitle">System lost</h2>
+          <h2 id="gameOverTitle">System overload</h2>
           <p class="final-score">SCORE <strong id="finalScore">0</strong></p>
           <button id="restartButton" class="primary-button" type="button">TRY AGAIN</button>
         </div>

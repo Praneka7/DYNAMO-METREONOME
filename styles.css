@@ -1,10 +1,10 @@
 @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=DM+Mono:wght@500&display=swap');
 
 :root {
-  --ink: #09110f;
-  --lime: #baff39;
-  --cyan: #66f0d1;
-  --orange: #ff6b45;
+  --ink: #10191c;
+  --lime: #f3bb52;
+  --cyan: #66dbe2;
+  --orange: #ff704d;
   --paper: #edf1d8;
 }
 
@@ -20,8 +20,8 @@ body {
   overflow: hidden;
   color: var(--ink);
   background:
-    radial-gradient(circle at 15% 15%, rgba(186, 255, 57, 0.15), transparent 24rem),
-    #151d1b;
+    radial-gradient(circle at 15% 15%, rgba(70, 154, 164, 0.2), transparent 24rem),
+    #121b20;
   font-family: "Chakra Petch", sans-serif;
 }
 
@@ -76,7 +76,7 @@ body {
   overflow: hidden;
   border: 1px solid rgba(237, 241, 216, 0.15);
   border-radius: 3px;
-  background: #0d1714;
+  background: #101c22;
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.38);
 }
 
@@ -120,7 +120,7 @@ canvas {
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgba(5, 13, 11, 0.64);
+  background: rgba(5, 13, 17, 0.64);
   backdrop-filter: blur(5px);
   transition: opacity 180ms ease;
 }
@@ -139,7 +139,7 @@ canvas {
   min-width: 280px;
   padding: 30px;
   border: 1px solid rgba(186, 255, 57, 0.25);
-  background: rgba(9, 17, 15, 0.92);
+  background: rgba(11, 22, 27, 0.94);
 }
 
 .eyebrow {
@@ -229,7 +229,7 @@ h2 {
   border: 1px solid rgba(237, 241, 216, 0.22);
   border-radius: 50%;
   color: var(--paper);
-  background: rgba(9, 17, 15, 0.72);
+  background: rgba(11, 22, 27, 0.8);
   font-size: 18px;
   touch-action: none;
 }

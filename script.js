@@ -196,7 +196,7 @@ function update(dt) {
     orb.pulse += dt * 4;
     if (Math.hypot(orb.x - player.x, orb.y - player.y) < orb.radius + player.radius) {
       score += 250;
-      burst(orb.x, orb.y, "#baff39", 18);
+      burst(orb.x, orb.y, "#f3bb52", 18);
       spawnOrb();
       break;
     }
@@ -214,32 +214,207 @@ function update(dt) {
 }
 
 function drawBackground(rect) {
-  ctx.fillStyle = "#0b1512";
+  const width = rect.width;
+  const height = rect.height;
+  const waterline = height * 0.72;
+  const scale = width / 900;
+
+  const chamber = ctx.createLinearGradient(0, 0, 0, height);
+  chamber.addColorStop(0, "#25343a");
+  chamber.addColorStop(0.52, "#15272e");
+  chamber.addColorStop(1, "#101c22");
+  ctx.fillStyle = chamber;
   ctx.fillRect(0, 0, rect.width, rect.height);
 
-  ctx.strokeStyle = "rgba(186, 255, 57, 0.055)";
-  ctx.lineWidth = 1;
-  const grid = 42;
-  const offset = (elapsed * 12) % grid;
-  for (let x = -grid + offset; x < rect.width + grid; x += grid) {
+  // Recessed concrete chamber and the heavy steel frame around the pit.
+  ctx.fillStyle = "#34434a";
+  ctx.fillRect(0, 0, width, height * 0.105);
+  ctx.fillRect(0, height * 0.1, width * 0.045, height * 0.9);
+  ctx.fillRect(width * 0.955, height * 0.1, width * 0.045, height * 0.9);
+  ctx.fillStyle = "#1c2a30";
+  ctx.fillRect(width * 0.045, height * 0.1, width * 0.91, height * 0.9);
+
+  const wallLight = ctx.createLinearGradient(0, height * 0.1, 0, waterline);
+  wallLight.addColorStop(0, "rgba(139, 171, 174, 0.16)");
+  wallLight.addColorStop(0.45, "rgba(71, 106, 112, 0.08)");
+  wallLight.addColorStop(1, "rgba(3, 12, 17, 0.28)");
+  ctx.fillStyle = wallLight;
+  ctx.fillRect(width * 0.045, height * 0.1, width * 0.91, height * 0.62);
+
+  ctx.strokeStyle = "rgba(177, 198, 187, 0.12)";
+  ctx.lineWidth = Math.max(1, scale);
+  for (let x = width * 0.08; x < width; x += width * 0.14) {
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, rect.height);
+    ctx.moveTo(x, height * 0.12);
+    ctx.lineTo(x, waterline - height * 0.08);
     ctx.stroke();
   }
-  for (let y = -grid + offset; y < rect.height + grid; y += grid) {
+  for (let y = height * 0.19; y < waterline; y += height * 0.15) {
     ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(rect.width, y);
+    ctx.moveTo(width * 0.05, y);
+    ctx.lineTo(width * 0.95, y);
     ctx.stroke();
   }
 
-  const glow = ctx.createRadialGradient(rect.width * 0.5, rect.height * 0.45, 20,
-    rect.width * 0.5, rect.height * 0.45, rect.width * 0.55);
-  glow.addColorStop(0, "rgba(102, 240, 209, 0.045)");
-  glow.addColorStop(1, "rgba(102, 240, 209, 0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, rect.width, rect.height);
+  // Overhead penstocks: dark casings, steel bodies, joints and warning bands.
+  const pipe = (points, thickness) => {
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    points.forEach(([x, y], index) => {
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = "#0b1519";
+    ctx.lineWidth = thickness + 8 * scale;
+    ctx.stroke();
+    ctx.strokeStyle = "#61777a";
+    ctx.lineWidth = thickness;
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(208, 228, 212, 0.28)";
+    ctx.lineWidth = Math.max(1, thickness * 0.12);
+    ctx.stroke();
+  };
+
+  pipe([
+    [width * 0.12, height * 0.07],
+    [width * 0.12, height * 0.22],
+    [width * 0.23, height * 0.22],
+    [width * 0.23, height * 0.34]
+  ], 15 * scale);
+  pipe([
+    [width * 0.88, height * 0.07],
+    [width * 0.88, height * 0.22],
+    [width * 0.77, height * 0.22],
+    [width * 0.77, height * 0.34]
+  ], 15 * scale);
+  pipe([
+    [width * 0.34, height * 0.12],
+    [width * 0.34, height * 0.2],
+    [width * 0.66, height * 0.2],
+    [width * 0.66, height * 0.12]
+  ], 8 * scale);
+
+  for (const x of [width * 0.12, width * 0.88]) {
+    ctx.fillStyle = "#182329";
+    ctx.fillRect(x - 9 * scale, height * 0.2, 18 * scale, 8 * scale);
+    ctx.fillStyle = "#f3bb52";
+    ctx.fillRect(x - 2 * scale, height * 0.205, 4 * scale, 7 * scale);
+    ctx.beginPath();
+    ctx.arc(x, height * 0.285, 9 * scale, 0, Math.PI * 2);
+    ctx.fillStyle = "#24363b";
+    ctx.fill();
+    ctx.strokeStyle = "#a9c2b9";
+    ctx.lineWidth = 2 * scale;
+    ctx.stroke();
+    ctx.fillStyle = "#f3bb52";
+    ctx.fillRect(x - 2 * scale, height * 0.27, 4 * scale, 30 * scale);
+  }
+
+  const drawTurbine = (cx, cy, radius, rotation) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = "#101b20";
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + 16 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#73898a";
+    ctx.lineWidth = 7 * scale;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + 8 * scale, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(213, 230, 213, 0.45)";
+    ctx.lineWidth = 1.5 * scale;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + 15 * scale, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.rotate(rotation);
+    for (let blade = 0; blade < 8; blade++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.beginPath();
+      ctx.moveTo(7 * scale, -5 * scale);
+      ctx.quadraticCurveTo(radius * 0.56, -radius * 0.25, radius * 0.79, 0);
+      ctx.quadraticCurveTo(radius * 0.56, radius * 0.25, 7 * scale, 5 * scale);
+      ctx.closePath();
+      ctx.fillStyle = blade % 2 ? "#52686c" : "#809394";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(215, 231, 211, 0.32)";
+      ctx.lineWidth = 1 * scale;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "#273a40";
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#b0c1b2";
+    ctx.lineWidth = 3 * scale;
+    ctx.stroke();
+    ctx.fillStyle = "#f3bb52";
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  drawTurbine(width * 0.235, height * 0.45, Math.min(width * 0.072, height * 0.13), elapsed * 0.75);
+  drawTurbine(width * 0.765, height * 0.45, Math.min(width * 0.072, height * 0.13), -elapsed * 0.62);
+
+  // Steel grates and the yellow-black hazard edge around the water basin.
+  ctx.fillStyle = "#46565a";
+  ctx.fillRect(0, waterline - 7 * scale, width, 15 * scale);
+  ctx.fillStyle = "#f3bb52";
+  for (let x = 0; x < width; x += 32 * scale) {
+    ctx.beginPath();
+    ctx.moveTo(x, waterline - 7 * scale);
+    ctx.lineTo(x + 13 * scale, waterline - 7 * scale);
+    ctx.lineTo(x + 4 * scale, waterline + 8 * scale);
+    ctx.lineTo(x - 9 * scale, waterline + 8 * scale);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const water = ctx.createLinearGradient(0, waterline, 0, height);
+  water.addColorStop(0, "rgba(34, 156, 169, 0.8)");
+  water.addColorStop(0.18, "rgba(16, 105, 127, 0.89)");
+  water.addColorStop(1, "rgba(5, 37, 54, 0.98)");
+  ctx.fillStyle = water;
+  ctx.fillRect(0, waterline + 5 * scale, width, height - waterline);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, waterline, width, height - waterline);
+  ctx.clip();
+  for (let i = 0; i < 13; i++) {
+    const y = waterline + 13 * scale + i * 13 * scale;
+    const drift = (elapsed * (24 + i * 3) + i * width * 0.17) % (width + 110 * scale);
+    const x = drift - 55 * scale;
+    ctx.strokeStyle = `rgba(147, 235, 222, ${0.24 - i * 0.012})`;
+    ctx.lineWidth = (1 + (i % 3) * 0.5) * scale;
+    ctx.beginPath();
+    ctx.moveTo(x, y + Math.sin(elapsed * 2 + i) * 2 * scale);
+    ctx.quadraticCurveTo(x + 23 * scale, y - 3 * scale, x + 47 * scale, y);
+    ctx.stroke();
+  }
+
+  for (let i = 0; i < 17; i++) {
+    const x = ((i * 83 * scale + elapsed * (17 + i % 4 * 8)) % (width + 20 * scale)) - 10 * scale;
+    const y = waterline + 17 * scale + ((i * 29 * scale + elapsed * (9 + i % 3 * 5)) % (height - waterline - 20 * scale));
+    ctx.fillStyle = `rgba(178, 242, 222, ${0.28 + (i % 3) * 0.12})`;
+    ctx.fillRect(x, y, (2 + i % 3) * scale, scale);
+  }
+  ctx.restore();
+
+  // Moist air, suspended droplets and pool reflections.
+  for (let i = 0; i < 16; i++) {
+    const x = ((i * 137 * scale + Math.sin(elapsed * 0.7 + i) * 9 * scale) % width);
+    const y = height * 0.24 + ((i * 47 * scale + elapsed * (8 + i % 4 * 3)) % (height * 0.48));
+    ctx.fillStyle = "rgba(179, 226, 219, 0.3)";
+    ctx.beginPath();
+    ctx.arc(x, y, (1 + i % 2) * scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 function draw() {
@@ -250,7 +425,7 @@ function draw() {
     const point = player.trail[i];
     const alpha = (player.trail.length - i) / player.trail.length * 0.16;
     ctx.beginPath();
-    ctx.fillStyle = `rgba(102, 240, 209, ${alpha})`;
+    ctx.fillStyle = `rgba(102, 219, 226, ${alpha})`;
     ctx.arc(point.x, point.y, player.radius * (1 - i / 18), 0, Math.PI * 2);
     ctx.fill();
   }
@@ -259,13 +434,13 @@ function draw() {
     const pulse = 1 + Math.sin(orb.pulse) * 0.18;
     ctx.save();
     ctx.translate(orb.x, orb.y);
-    ctx.shadowColor = "#baff39";
+    ctx.shadowColor = "#f3bb52";
     ctx.shadowBlur = 18;
-    ctx.fillStyle = "#baff39";
+    ctx.fillStyle = "#f3bb52";
     ctx.beginPath();
     ctx.arc(0, 0, orb.radius * pulse, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "rgba(186, 255, 57, 0.38)";
+    ctx.strokeStyle = "rgba(243, 187, 82, 0.42)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(0, 0, 17 * pulse, 0, Math.PI * 2);
@@ -303,9 +478,9 @@ function draw() {
 
   ctx.save();
   ctx.translate(player.x, player.y);
-  ctx.shadowColor = "#66f0d1";
+  ctx.shadowColor = "#66dbe2";
   ctx.shadowBlur = 16;
-  ctx.fillStyle = "#66f0d1";
+  ctx.fillStyle = "#66dbe2";
   ctx.beginPath();
   ctx.moveTo(player.radius + 4, 0);
   ctx.lineTo(-player.radius, -player.radius * 0.75);
@@ -327,7 +502,7 @@ function loop(now) {
 window.addEventListener("keydown", (event) => {
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d", " "].includes(key)) {
-    event.preventEventDefault?.();
+    event.preventDefault();
   }
   if (key === " ") {
     if (state === "playing" || state === "paused") togglePause();
