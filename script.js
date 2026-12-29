@@ -13,6 +13,11 @@ const resumeButton = document.getElementById("resumeButton");
 const pauseButton = document.getElementById("pauseButton");
 const weightSlider = document.getElementById("weightSlider");
 const weightReadout = document.getElementById("weightReadout");
+const tempoPanel = document.getElementById("tempoPanel");
+const targetTempoValue = document.getElementById("targetTempo");
+const currentTempoValue = document.getElementById("currentTempo");
+const tempoFeedback = document.getElementById("tempoFeedback");
+const tempoBeat = document.getElementById("tempoBeat");
 
 const keys = new Set();
 const player = {
@@ -37,13 +42,48 @@ let score = 0;
 let best = Number(localStorage.getItem("neonDriftBest") || 0);
 let elapsed = 0;
 let pendulumWeight = Number(weightSlider.value);
+const targetTempo = 78;
+let tempoBonusEarned = false;
 let spawnTimer = 0;
 let lastTime = performance.now();
 
 bestValue.textContent = formatScore(best);
+targetTempoValue.textContent = targetTempo;
 
 function formatScore(value) {
   return Math.floor(value).toString().padStart(4, "0");
+}
+
+function getLiveTempo() {
+  const weightRatio = (pendulumWeight - Number(weightSlider.min)) /
+    (Number(weightSlider.max) - Number(weightSlider.min));
+  return Math.round(96 - weightRatio * 48);
+}
+
+function updateTempoFeedback() {
+  const tempo = getLiveTempo();
+  const difference = tempo - targetTempo;
+  currentTempoValue.textContent = tempo;
+  tempoBeat.style.setProperty("--beat-duration", `${60 / tempo}s`);
+  tempoPanel.classList.remove("matched", "slow", "fast");
+
+  if (Math.abs(difference) <= 4) {
+    tempoPanel.classList.add("matched");
+    if (state === "playing" && !tempoBonusEarned) {
+      score += 100;
+      tempoBonusEarned = true;
+      scoreValue.textContent = formatScore(score);
+      tempoFeedback.textContent = "IN SYNC · +100 CHARGE";
+    } else {
+      tempoFeedback.textContent = "IN SYNC · HOLD THE BEAT";
+    }
+  } else if (difference < 0) {
+    tempoPanel.classList.add("slow");
+    tempoFeedback.textContent = "SLOW · SLIDE WEIGHT INWARD";
+  } else {
+    tempoPanel.classList.add("fast");
+    tempoFeedback.textContent = "FAST · SLIDE WEIGHT OUTWARD";
+  }
 }
 
 function resizeCanvas() {
@@ -66,9 +106,9 @@ function setupPlatforms(rect) {
   const width = rect.width;
   const height = rect.height;
   const settings = [
-    { id: 0, x: 0.24, y: 0.56, span: 0.15, width: 0.19, elevation: 25, cadence: 0.62, phase: 0.2 },
-    { id: 1, x: 0.72, y: 0.63, span: 0.16, width: 0.18, elevation: 34, cadence: 0.96, phase: 2.1 },
-    { id: 2, x: 0.45, y: 0.69, span: 0.19, width: 0.2, elevation: 42, cadence: 1.31, phase: 4.3 }
+    { id: 0, x: 0.24, y: 0.56, span: 0.15, width: 0.19, elevation: 25, cadence: 0.34, phase: 0.2 },
+    { id: 1, x: 0.72, y: 0.63, span: 0.16, width: 0.18, elevation: 34, cadence: 0.48, phase: 2.1 },
+    { id: 2, x: 0.45, y: 0.69, span: 0.19, width: 0.2, elevation: 42, cadence: 0.64, phase: 4.3 }
   ];
 
   platforms.length = 0;
@@ -107,9 +147,11 @@ function resetGame() {
   particles.length = 0;
   orbs = [];
   score = 0;
+  tempoBonusEarned = false;
   elapsed = 0;
-  spawnTimer = 0;
+  spawnTimer = 8;
   scoreValue.textContent = "0000";
+  updateTempoFeedback();
   spawnOrb();
 }
 
@@ -121,6 +163,7 @@ function startGame() {
   pauseOverlay.classList.add("hidden");
   pauseButton.textContent = "II";
   lastTime = performance.now();
+  updateTempoFeedback();
 }
 
 function togglePause() {
@@ -177,7 +220,7 @@ function spawnHazard() {
   if (side === 3) { x = Math.random() * rect.width; y = rect.height + radius; }
 
   const angle = Math.atan2(player.y - y, player.x - x);
-  const speed = 75 + elapsed * 2.2 + Math.random() * 40;
+  const speed = Math.min(82, 38 + elapsed * 0.22 + Math.random() * 16);
   hazards.push({
     x, y, radius,
     vx: Math.cos(angle) * speed,
@@ -280,7 +323,7 @@ function update(dt) {
   spawnTimer -= dt;
   if (spawnTimer <= 0) {
     spawnHazard();
-    spawnTimer = Math.max(0.32, 1.12 - elapsed * 0.012);
+    spawnTimer = Math.max(1.8, 3.2 - elapsed * 0.008);
   }
 
   for (let i = hazards.length - 1; i >= 0; i--) {
@@ -474,9 +517,7 @@ function drawBackground(rect) {
   const wheelX = width * 0.5;
   const wheelY = height * 0.345;
   const wheelRadius = Math.min(width * 0.09, height * 0.15);
-  const weightRatio = (pendulumWeight - Number(weightSlider.min)) /
-    (Number(weightSlider.max) - Number(weightSlider.min));
-  const swingRate = 1.65 - weightRatio * 0.72;
+  const swingRate = getLiveTempo() * Math.PI / 60;
   const swingAngle = Math.sin(elapsed * swingRate) * 0.24;
 
   // The brass winding surrounds a guarded flywheel, driven by a visible spindle.
@@ -874,6 +915,7 @@ pauseButton.addEventListener("click", togglePause);
 weightSlider.addEventListener("input", () => {
   pendulumWeight = Number(weightSlider.value);
   weightReadout.textContent = `${pendulumWeight}%`;
+  updateTempoFeedback();
 });
 window.addEventListener("resize", resizeCanvas);
 

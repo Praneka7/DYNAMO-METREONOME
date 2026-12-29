@@ -146,6 +146,102 @@ canvas {
   text-align: right;
 }
 
+.tempo-panel {
+  position: absolute;
+  z-index: 1;
+  top: 66px;
+  left: 50%;
+  width: min(270px, calc(100% - 32px));
+  padding: 8px 11px 7px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(147, 184, 176, 0.26);
+  background: rgba(8, 20, 25, 0.82);
+  box-shadow: 0 7px 22px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+}
+
+.tempo-kicker,
+.tempo-values {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tempo-kicker {
+  color: rgba(237, 241, 216, 0.58);
+  font: 500 8px "DM Mono", monospace;
+  letter-spacing: 0.1em;
+}
+
+.tempo-values {
+  margin-top: 5px;
+}
+
+.tempo-value {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: rgba(237, 241, 216, 0.56);
+  font: 500 8px "DM Mono", monospace;
+  letter-spacing: 0.12em;
+}
+
+.tempo-value.current {
+  text-align: right;
+}
+
+.tempo-value strong {
+  color: var(--paper);
+  font: 700 19px "Chakra Petch", sans-serif;
+  letter-spacing: 0.03em;
+}
+
+.tempo-value small {
+  margin-left: 4px;
+  color: var(--cyan);
+  font: 500 8px "DM Mono", monospace;
+}
+
+.tempo-beat {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: 0 0 10px rgba(243, 187, 82, 0.65);
+  animation: tempo-pulse var(--beat-duration, 0.8s) ease-in-out infinite;
+}
+
+.tempo-panel #tempoFeedback {
+  margin: 4px 0 0;
+  color: var(--lime);
+  font: 500 8px "DM Mono", monospace;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.tempo-panel.matched {
+  border-color: rgba(102, 219, 194, 0.65);
+}
+
+.tempo-panel.matched #tempoFeedback,
+.tempo-panel.matched .tempo-value.current strong {
+  color: #77e4c4;
+}
+
+.tempo-panel.matched .tempo-beat {
+  background-color: #77e4c4;
+}
+
+.tempo-panel.slow #tempoFeedback,
+.tempo-panel.fast #tempoFeedback {
+  color: var(--lime);
+}
+
+@keyframes tempo-pulse {
+  0%, 100% { transform: scale(0.72); opacity: 0.65; }
+  50% { transform: scale(1.25); opacity: 1; }
+}
+
 .overlay {
   position: absolute;
   inset: 0;
@@ -317,6 +413,10 @@ h2 {
 
   .hud {
     top: 14px;
+  }
+
+  .tempo-panel {
+    top: 58px;
   }
 
   .mobile-controls {

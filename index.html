@@ -37,12 +37,31 @@
         </div>
       </div>
 
+      <div id="tempoPanel" class="tempo-panel" aria-live="polite">
+        <div class="tempo-kicker">
+          <span>STAGE 01 · CALM TURBINE</span>
+          <span>WINDOW ±4 BPM</span>
+        </div>
+        <div class="tempo-values">
+          <div class="tempo-value">
+            <span>TARGET</span>
+            <strong><span id="targetTempo">78</span><small>BPM</small></strong>
+          </div>
+          <span id="tempoBeat" class="tempo-beat" aria-hidden="true"></span>
+          <div class="tempo-value current">
+            <span>LIVE TEMPO</span>
+            <strong><span id="currentTempo">72</span><small>BPM</small></strong>
+          </div>
+        </div>
+        <p id="tempoFeedback">Slide the pendulum weight to match.</p>
+      </div>
+
       <div id="startOverlay" class="overlay">
         <div class="overlay-panel">
-          <p class="eyebrow">TURBINE CHAMBER</p>
-          <h1>HYDRO<br><em>PIT</em></h1>
-          <p class="instructions">Move with <strong>WASD</strong> or <strong>arrow keys</strong><br><strong>SPACE</strong> to jump · <strong>P</strong> to pause<br>Land on the moving lift plates safely</p>
-          <button id="startButton" class="primary-button" type="button">ENTER THE PIT</button>
+          <p class="eyebrow">BEGINNER STAGE · 01</p>
+          <h1>CALM<br><em>INTAKE</em></h1>
+          <p class="instructions">Move with <strong>WASD</strong> or <strong>arrow keys</strong><br><strong>SPACE</strong> to jump · <strong>P</strong> to pause<br>Match the target tempo within ±4 BPM</p>
+          <button id="startButton" class="primary-button" type="button">START CALM STAGE</button>
         </div>
       </div>
 
