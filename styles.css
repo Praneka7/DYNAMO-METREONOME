@@ -173,6 +173,14 @@ canvas {
   letter-spacing: 0.1em;
 }
 
+.tempo-kicker span:first-child {
+  color: var(--lime);
+}
+
+.tempo-kicker span:last-child {
+  text-align: right;
+}
+
 .tempo-values {
   margin-top: 5px;
 }
@@ -217,6 +225,45 @@ canvas {
   font: 500 8px "DM Mono", monospace;
   letter-spacing: 0.04em;
   text-align: center;
+}
+
+.survival-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(147, 184, 176, 0.2);
+}
+
+.survival-progress-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: rgba(237, 241, 216, 0.56);
+  font: 500 7px "DM Mono", monospace;
+  letter-spacing: 0.1em;
+}
+
+.survival-progress-heading strong {
+  color: var(--paper);
+  font: 500 7px "DM Mono", monospace;
+  letter-spacing: 0.04em;
+}
+
+.survival-progress-bar {
+  height: 4px;
+  overflow: hidden;
+  background: rgba(237, 241, 216, 0.12);
+}
+
+.survival-progress-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, var(--cyan), var(--lime));
+  box-shadow: 0 0 7px rgba(102, 219, 226, 0.5);
+  transition: width 160ms linear;
 }
 
 .tempo-panel.matched {

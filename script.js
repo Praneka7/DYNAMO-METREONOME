@@ -25,6 +25,25 @@ const stageMetricLabel = document.getElementById("stageMetricLabel");
 const stageBanner = document.getElementById("stageBanner");
 const stageBannerTitle = document.getElementById("stageBannerTitle");
 const stageBannerMessage = document.getElementById("stageBannerMessage");
+const survivalProgress = document.createElement("div");
+survivalProgress.className = "survival-progress";
+const survivalProgressHeading = document.createElement("div");
+survivalProgressHeading.className = "survival-progress-heading";
+const survivalProgressLabel = document.createElement("span");
+survivalProgressLabel.textContent = "LEVEL SURVIVAL";
+const survivalProgressValue = document.createElement("strong");
+const survivalProgressBar = document.createElement("div");
+survivalProgressBar.className = "survival-progress-bar";
+survivalProgressBar.setAttribute("role", "progressbar");
+survivalProgressBar.setAttribute("aria-label", "Current level survival progress");
+survivalProgressBar.setAttribute("aria-valuemin", "0");
+survivalProgressBar.setAttribute("aria-valuemax", "100");
+const survivalProgressFill = document.createElement("span");
+survivalProgressFill.className = "survival-progress-fill";
+survivalProgressBar.appendChild(survivalProgressFill);
+survivalProgressHeading.append(survivalProgressLabel, survivalProgressValue);
+survivalProgress.append(survivalProgressHeading, survivalProgressBar);
+tempoPanel.appendChild(survivalProgress);
 
 const keys = new Set();
 const playerHistory = [];
@@ -74,11 +93,13 @@ const shadowStageTempos = [84, 66, 94, 72, 88, 60];
 const torqueStormTempos = [96, 60, 88, 68, 92, 74];
 const mechanicalChaosTempos = [96, 60, 88, 66, 94, 72, 82];
 const finalStageTempos = [96, 58, 86, 64, 92, 72, 52, 84];
+const stageSurvivalDurations = [30, 30, 90, 45, 40, 35, 40, 40, 45, 60];
 let spawnTimer = 0;
 let lastTime = performance.now();
 
 bestValue.textContent = formatScore(best);
 targetTempoValue.textContent = targetTempo;
+updateSurvivalProgress();
 
 function formatScore(value) {
   return Math.floor(value).toString().padStart(4, "0");
@@ -105,15 +126,39 @@ function updateTempoFeedback() {
       scoreValue.textContent = formatScore(score);
       tempoFeedback.textContent = "IN SYNC · +100 CHARGE";
     } else {
-      tempoFeedback.textContent = "IN SYNC · HOLD THE BEAT";
+      tempoFeedback.textContent = "IN SYNC · HOLD WITHIN ±4 BPM";
     }
   } else if (difference < 0) {
     tempoPanel.classList.add("slow");
-    tempoFeedback.textContent = "SLOW · SLIDE WEIGHT INWARD";
+    tempoFeedback.textContent = `SLOW BY ${Math.abs(difference)} BPM · WEIGHT IN`;
   } else {
     tempoPanel.classList.add("fast");
-    tempoFeedback.textContent = "FAST · SLIDE WEIGHT OUTWARD";
+    tempoFeedback.textContent = `FAST BY ${difference} BPM · WEIGHT OUT`;
   }
+}
+
+function updateSurvivalProgress() {
+  let stageElapsed = 0;
+  switch (stage) {
+    case 1: stageElapsed = elapsed; break;
+    case 2: stageElapsed = elapsed - 30; break;
+    case 3: stageElapsed = stage3Elapsed; break;
+    case 4: stageElapsed = stage4Elapsed; break;
+    case 5: stageElapsed = stage5Elapsed; break;
+    case 6: stageElapsed = stage6Elapsed; break;
+    case 7: stageElapsed = stage7Elapsed; break;
+    case 8: stageElapsed = stage8Elapsed; break;
+    case 9: stageElapsed = stage9Elapsed; break;
+    case 10: stageElapsed = stage10Elapsed; break;
+  }
+
+  const duration = stageSurvivalDurations[stage - 1] || stageSurvivalDurations[0];
+  const survived = Math.max(0, Math.min(stageElapsed, duration));
+  const percent = Math.round(survived / duration * 100);
+  survivalProgressValue.textContent = `${Math.floor(survived)}s / ${duration}s`;
+  survivalProgressFill.style.width = `${percent}%`;
+  survivalProgressBar.setAttribute("aria-valuenow", String(percent));
+  survivalProgressBar.setAttribute("aria-valuetext", `Level ${stage}: ${percent}% survival progress`);
 }
 
 function getWaterline(height) {
@@ -825,6 +870,7 @@ function update(dt) {
   } else if (stage === 10) {
     stage10Elapsed += dt;
     if (stage10Elapsed >= 60) {
+      updateSurvivalProgress();
       endGame("TURBINE STABILIZED", true);
       return;
     }
@@ -860,6 +906,7 @@ function update(dt) {
       stageMetricLabel.textContent = `SURVIVE ${Math.ceil(60 - stage10Elapsed)}s`;
     }
   }
+  updateSurvivalProgress();
   if (stageBannerTime > 0) {
     stageBannerTime -= dt;
     if (stageBannerTime <= 0) stageBanner.classList.add("hidden");
