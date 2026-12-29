@@ -57,6 +57,7 @@ let stage4Elapsed = 0;
 let stage5Elapsed = 0;
 let stage6Elapsed = 0;
 let stage7Elapsed = 0;
+let stage8Elapsed = 0;
 let tempoShiftTimer = 0;
 let stageTempoIndex = 0;
 let electricCycle = -1;
@@ -65,6 +66,7 @@ const brokenStageTempos = [64, 92, 72, 96, 78, 58];
 const electricStageTempos = [90, 64, 82, 72, 96, 58];
 const tunnelStageTempos = [80, 66, 92, 72, 86, 60];
 const shadowStageTempos = [84, 66, 94, 72, 88, 60];
+const torqueStormTempos = [96, 60, 88, 68, 92, 74];
 let spawnTimer = 0;
 let lastTime = performance.now();
 
@@ -247,6 +249,28 @@ function enterShadowChaseStage() {
   updateTempoFeedback();
 }
 
+function getBackspinSpeed() {
+  return Math.min(255, 155 + stage8Elapsed * 1.35);
+}
+
+function enterTorqueStormStage() {
+  stage = 8;
+  stage8Elapsed = 0;
+  tempoShiftTimer = 6;
+  stageTempoIndex = 0;
+  targetTempo = torqueStormTempos[0];
+  tempoBonusEarned = false;
+  spawnTimer = 1.15;
+  tempoStageLabel.textContent = "STAGE 08 · TORQUE STORM";
+  stageMetricLabel.textContent = "BACKSPIN SPIKES";
+  targetTempoValue.textContent = targetTempo;
+  stageBannerTitle.textContent = "TORQUE STORM · BACKSPIN";
+  stageBannerMessage.textContent = "Spike wheels warn, charge, and reverse direction. Keep moving and jump clear.";
+  stageBanner.classList.remove("hidden");
+  stageBannerTime = 6;
+  updateTempoFeedback();
+}
+
 function resizeCanvas() {
   const rect = canvas.getBoundingClientRect();
   const ratio = window.devicePixelRatio || 1;
@@ -354,6 +378,7 @@ function resetGame() {
   stage5Elapsed = 0;
   stage6Elapsed = 0;
   stage7Elapsed = 0;
+  stage8Elapsed = 0;
   tempoShiftTimer = 0;
   stageTempoIndex = 0;
   electricCycle = -1;
@@ -435,6 +460,29 @@ function spawnHazard() {
   const rect = canvas.getBoundingClientRect();
   if (stage >= 2) {
     const roll = Math.random();
+    if (stage === 8 && roll < 0.72) {
+      const side = Math.floor(Math.random() * 3);
+      const radius = 22;
+      let x, y;
+      if (side === 0) { x = radius; y = randomHazardY(rect.height); }
+      if (side === 1) { x = rect.width - radius; y = randomHazardY(rect.height); }
+      if (side === 2) { x = Math.random() * rect.width; y = radius; }
+      const angle = Math.atan2(player.y - y, player.x - x);
+      const speed = getBackspinSpeed();
+      hazards.push({
+        type: "backspin",
+        phase: "warning",
+        x, y, radius,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        warning: 0.6,
+        reverseTimer: 0.65 + Math.random() * 0.35,
+        spinRate: -(7 + Math.random() * 4),
+        rotation: Math.random() * Math.PI
+      });
+      return;
+    }
+
     if (stage === 7 && roll < 0.56) {
       const side = Math.floor(Math.random() * 3);
       const radius = 18;
@@ -450,7 +498,6 @@ function spawnHazard() {
         x, y, radius,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
-        speed,
         warning: 0.9,
         rotation: Math.random() * Math.PI
       });
@@ -542,6 +589,7 @@ function update(dt) {
   else if (stage === 4 && stage4Elapsed >= 45) enterElectricSurgeStage();
   else if (stage === 5 && stage5Elapsed >= 40) enterFloodedTunnelStage();
   else if (stage === 6 && stage6Elapsed >= 35) enterShadowChaseStage();
+  else if (stage === 7 && stage7Elapsed >= 40) enterTorqueStormStage();
   if (stage === 3) {
     stage3Elapsed += dt;
     tempoShiftTimer -= dt;
@@ -624,6 +672,21 @@ function update(dt) {
       updateTempoFeedback();
     }
     stageMetricLabel.textContent = `SHADOW ${Math.round(getShadowChaseSpeed())}PX/S`;
+  } else if (stage === 8) {
+    stage8Elapsed += dt;
+    tempoShiftTimer -= dt;
+    if (tempoShiftTimer <= 0) {
+      stageTempoIndex = (stageTempoIndex + 1) % torqueStormTempos.length;
+      targetTempo = torqueStormTempos[stageTempoIndex];
+      targetTempoValue.textContent = targetTempo;
+      stageBannerTitle.textContent = "TORQUE BEAT SHIFT";
+      stageBannerMessage.textContent = `Target ${targetTempo} BPM. Reverse-spinning spikes are closing in.`;
+      stageBanner.classList.remove("hidden");
+      stageBannerTime = 3;
+      tempoShiftTimer = 6;
+      updateTempoFeedback();
+    }
+    stageMetricLabel.textContent = `SPIKES ${Math.ceil(spawnTimer)}s`;
   }
   if (stageBannerTime > 0) {
     stageBannerTime -= dt;
@@ -742,6 +805,8 @@ function update(dt) {
       spawnTimer = Math.max(1.8, 3.2 - elapsed * 0.008);
     } else if (stage === 7) {
       spawnTimer = Math.max(0.7, 1.6 - stage7Elapsed * 0.012);
+    } else if (stage === 8) {
+      spawnTimer = Math.max(0.48, 1.15 - stage8Elapsed * 0.01);
     } else {
       spawnTimer = Math.max(1.25, 2.4 - elapsed * 0.006);
     }
@@ -749,6 +814,23 @@ function update(dt) {
 
   for (let i = hazards.length - 1; i >= 0; i--) {
     const hazard = hazards[i];
+    if (hazard.type === "backspin") {
+      if (hazard.phase === "warning") {
+        hazard.warning -= dt;
+        hazard.rotation += hazard.spinRate * dt;
+        if (hazard.warning > 0) continue;
+        hazard.phase = "active";
+      }
+
+      hazard.reverseTimer -= dt;
+      if (hazard.reverseTimer <= 0) {
+        hazard.vx *= -1;
+        hazard.vy *= -1;
+        hazard.reverseTimer = 0.65 + Math.random() * 0.35;
+      }
+      hazard.rotation += hazard.spinRate * dt;
+    }
+
     if (hazard.type === "chaser" && hazard.phase === "warning") {
       hazard.warning -= dt;
       hazard.rotation += dt * 1.8;
@@ -765,7 +847,7 @@ function update(dt) {
       );
       const maxTurn = 2.7 * dt;
       const turnedAngle = currentAngle + Math.max(-maxTurn, Math.min(maxTurn, angleDelta));
-      const speed = Math.min(225, hazard.speed + stage7Elapsed * 1.35);
+      const speed = getShadowChaseSpeed();
       hazard.vx = Math.cos(turnedAngle) * speed;
       hazard.vy = Math.sin(turnedAngle) * speed;
     }
@@ -801,12 +883,16 @@ function update(dt) {
 
     hazard.x += hazard.vx * dt;
     hazard.y += hazard.vy * dt;
-    hazard.rotation += dt * 1.8;
+    if (hazard.type !== "backspin") hazard.rotation += dt * 1.8;
 
     const distance = Math.hypot(hazard.x - player.x, hazard.y - player.y);
     if (player.z < 18 && distance < hazard.radius + player.radius - 4) {
-      burst(player.x, player.y, "#ff6b45", 28);
-      endGame();
+      const isChaser = hazard.type === "chaser";
+      const isBackspin = hazard.type === "backspin";
+      burst(player.x, player.y, isChaser ? "#a783db" : isBackspin ? "#f3bb52" : "#ff6b45", 28);
+      endGame(isChaser
+        ? "Caught by a chasing shadow"
+        : isBackspin ? "Struck by a backspin spike" : "System overload");
       return;
     }
 
@@ -1083,7 +1169,9 @@ function drawBackground(rect) {
 
   const flywheelSpin = stage === 4
     ? elapsed * 0.42 + Math.sin(stage4Elapsed * 3.4) * 0.2 + Math.sin(stage4Elapsed * 8) * 0.04
-    : elapsed * 0.42;
+    : stage === 8
+      ? elapsed * 0.42 - stage8Elapsed * 2.4 + Math.sin(stage8Elapsed * 8) * 0.08
+      : elapsed * 0.42;
   ctx.save();
   ctx.rotate(flywheelSpin);
   for (let spoke = 0; spoke < 8; spoke++) {
@@ -1365,6 +1453,25 @@ function draw() {
   drawBackground(rect);
   drawMovingPlatforms(rect);
   drawElectricSurge(rect);
+  if (stage === 7) {
+    const shadowVeil = ctx.createRadialGradient(
+      rect.width * 0.5, rect.height * 0.42, rect.width * 0.12,
+      rect.width * 0.5, rect.height * 0.42, rect.width * 0.7
+    );
+    shadowVeil.addColorStop(0, "rgba(35, 18, 54, 0.02)");
+    shadowVeil.addColorStop(1, "rgba(17, 7, 32, 0.32)");
+    ctx.fillStyle = shadowVeil;
+    ctx.fillRect(0, 0, rect.width, rect.height);
+  } else if (stage === 8) {
+    const stormVeil = ctx.createRadialGradient(
+      rect.width * 0.5, rect.height * 0.5, rect.width * 0.08,
+      rect.width * 0.5, rect.height * 0.5, rect.width * 0.72
+    );
+    stormVeil.addColorStop(0, "rgba(112, 42, 38, 0.02)");
+    stormVeil.addColorStop(1, "rgba(112, 42, 38, 0.28)");
+    ctx.fillStyle = stormVeil;
+    ctx.fillRect(0, 0, rect.width, rect.height);
+  }
 
   for (let i = player.trail.length - 1; i >= 0; i--) {
     const point = player.trail[i];
@@ -1397,6 +1504,65 @@ function draw() {
     ctx.save();
     ctx.translate(hazard.x, hazard.y);
 
+    if (hazard.type === "chaser") {
+      const pulse = 1 + Math.sin(elapsed * 12 + hazard.rotation) * 0.1;
+      ctx.shadowColor = "#b061ec";
+      ctx.shadowBlur = hazard.phase === "warning" ? 11 : 24;
+      if (hazard.phase === "warning") {
+        ctx.fillStyle = "rgba(28, 17, 46, 0.66)";
+        ctx.beginPath();
+        ctx.arc(0, 0, hazard.radius * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#d6a0ff";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, hazard.radius * 1.65 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#f4e8ff";
+        ctx.font = '8px "DM Mono", monospace';
+        ctx.textAlign = "center";
+        ctx.fillText("SHADOW LOCK", 0, 3);
+      } else {
+        const trailLength = 34;
+        const direction = Math.atan2(hazard.vy, hazard.vx);
+        ctx.save();
+        ctx.rotate(direction);
+        ctx.strokeStyle = "rgba(176, 97, 236, 0.58)";
+        ctx.lineWidth = hazard.radius * 0.75;
+        ctx.beginPath();
+        ctx.moveTo(-trailLength, 0);
+        ctx.lineTo(-hazard.radius * 0.4, 0);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.rotate(hazard.rotation);
+        ctx.fillStyle = "#241631";
+        ctx.beginPath();
+        for (let point = 0; point < 12; point++) {
+          const angle = point / 12 * Math.PI * 2;
+          const pointRadius = point % 2 === 0 ? hazard.radius * 1.18 : hazard.radius * 0.72;
+          const x = Math.cos(angle) * pointRadius;
+          const y = Math.sin(angle) * pointRadius;
+          if (point === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#bc74ec";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = "#ffb8ed";
+        ctx.beginPath();
+        ctx.arc(-5, -2, 2, 0, Math.PI * 2);
+        ctx.arc(5, -2, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      continue;
+    }
+
     if (hazard.type === "shadow") {
       const pulse = 1 + Math.sin(elapsed * 9) * 0.06;
       ctx.scale(pulse, pulse);
@@ -1426,10 +1592,13 @@ function draw() {
       continue;
     }
 
-    if (hazard.type === "torque" && hazard.phase === "warning") {
+    if ((hazard.type === "torque" || hazard.type === "backspin") &&
+        hazard.phase === "warning") {
       const angle = Math.atan2(hazard.vy, hazard.vx);
       ctx.rotate(angle);
-      ctx.strokeStyle = "rgba(255, 112, 77, 0.72)";
+      ctx.strokeStyle = hazard.type === "backspin"
+        ? "rgba(243, 187, 82, 0.88)"
+        : "rgba(255, 112, 77, 0.72)";
       ctx.lineWidth = 2;
       ctx.setLineDash([8, 6]);
       ctx.beginPath();
@@ -1438,18 +1607,27 @@ function draw() {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.rotate(-angle);
+      if (hazard.type === "backspin") {
+        ctx.fillStyle = "#ffe09a";
+        ctx.font = 'bold 9px "DM Mono", monospace';
+        ctx.textAlign = "center";
+        ctx.fillText("BACKSPIN", 0, -hazard.radius * 1.65);
+      }
     }
 
     ctx.rotate(hazard.rotation);
-    ctx.shadowColor = "#ff6b45";
-    ctx.shadowBlur = hazard.type === "torque" ? 22 : 14;
-    ctx.fillStyle = hazard.type === "torque" ? "#f3bb52" : "#ff6b45";
+    const isSpinningSpike = hazard.type === "torque" || hazard.type === "backspin";
+    ctx.shadowColor = hazard.type === "backspin" ? "#f35d79" : "#ff6b45";
+    ctx.shadowBlur = isSpinningSpike ? 22 : 14;
+    ctx.fillStyle = hazard.type === "backspin"
+      ? "#e64c70"
+      : hazard.type === "torque" ? "#f3bb52" : "#ff6b45";
     ctx.beginPath();
-    const points = hazard.type === "torque" ? 16 : 6;
+    const points = hazard.type === "backspin" ? 20 : hazard.type === "torque" ? 16 : 6;
     for (let i = 0; i < points; i++) {
       const angle = i / points * Math.PI * 2;
-      const pointRadius = hazard.type === "torque" && i % 2 === 0
-        ? hazard.radius * 1.45
+      const pointRadius = isSpinningSpike && i % 2 === 0
+        ? hazard.radius * (hazard.type === "backspin" ? 1.55 : 1.45)
         : hazard.radius * 0.72;
       const x = Math.cos(angle) * pointRadius;
       const y = Math.sin(angle) * pointRadius;
@@ -1458,8 +1636,8 @@ function draw() {
     }
     ctx.closePath();
     ctx.fill();
-    if (hazard.type === "torque") {
-      ctx.strokeStyle = "#ffe09a";
+    if (isSpinningSpike) {
+      ctx.strokeStyle = hazard.type === "backspin" ? "#ffd0dd" : "#ffe09a";
       ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.fillStyle = "#19262a";
