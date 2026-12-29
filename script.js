@@ -55,12 +55,14 @@ let stageBannerTime = 0;
 let stage3Elapsed = 0;
 let stage4Elapsed = 0;
 let stage5Elapsed = 0;
+let stage6Elapsed = 0;
 let tempoShiftTimer = 0;
 let stageTempoIndex = 0;
 let electricCycle = -1;
 const risingStageTempos = [68, 94, 76, 88, 62, 82];
 const brokenStageTempos = [64, 92, 72, 96, 78, 58];
 const electricStageTempos = [90, 64, 82, 72, 96, 58];
+const tunnelStageTempos = [80, 66, 92, 72, 86, 60];
 let spawnTimer = 0;
 let lastTime = performance.now();
 
@@ -104,6 +106,7 @@ function updateTempoFeedback() {
 }
 
 function getWaterline(height) {
+  if (stage === 6) return height * 0.34;
   if (stage < 3) return height * 0.72;
   const riseProgress = Math.min(stage3Elapsed / 70, 1);
   return height * (0.84 - riseProgress * 0.43);
@@ -189,6 +192,37 @@ function enterElectricSurgeStage() {
   updateTempoFeedback();
 }
 
+function enterFloodedTunnelStage() {
+  const rect = canvas.getBoundingClientRect();
+  const standingId = player.standingPlatformId;
+  stage = 6;
+  stage6Elapsed = 0;
+  tempoShiftTimer = 9;
+  stageTempoIndex = 0;
+  targetTempo = tunnelStageTempos[0];
+  tempoBonusEarned = false;
+  spawnTimer = 1.4;
+  tempoStageLabel.textContent = "STAGE 06 · FLOODED TUNNELS";
+  stageMetricLabel.textContent = "NARROW ROUTES";
+  targetTempoValue.textContent = targetTempo;
+  stageBannerTitle.textContent = "FLOODED TURBINE TUNNELS";
+  stageBannerMessage.textContent = "Stay on narrow catwalks. Moving lifts bridge the gaps above the flood.";
+  stageBanner.classList.remove("hidden");
+  stageBannerTime = 6;
+  setupPlatforms(rect);
+  if (standingId !== null) {
+    const platform = platforms.find((item) => item.id === standingId);
+    if (platform) {
+      player.x = platform.x;
+      player.y = platform.y;
+      player.z = platform.elevation;
+      player.grounded = true;
+      player.standingPlatformId = platform.id;
+    }
+  }
+  updateTempoFeedback();
+}
+
 function resizeCanvas() {
   const rect = canvas.getBoundingClientRect();
   const ratio = window.devicePixelRatio || 1;
@@ -209,9 +243,9 @@ function setupPlatforms(rect) {
   const width = rect.width;
   const height = rect.height;
   const settings = [
-    { id: 0, x: 0.24, y: 0.56, span: 0.15, width: 0.19, elevation: 25, cadence: 0.34, phase: 0.2, riseRate: 0.0042 },
-    { id: 1, x: 0.72, y: 0.63, span: 0.16, width: 0.18, elevation: 34, cadence: 0.48, phase: 2.1, riseRate: 0.0042 },
-    { id: 2, x: 0.45, y: 0.69, span: 0.19, width: 0.2, elevation: 42, cadence: 0.64, phase: 4.3, riseRate: 0.0042 }
+    { id: 0, x: 0.24, y: 0.56, span: 0.15, width: 0.19, tunnelWidth: 0.115, elevation: 25, cadence: 0.34, phase: 0.2, riseRate: 0.0042 },
+    { id: 1, x: 0.72, y: 0.63, span: 0.16, width: 0.18, tunnelWidth: 0.105, elevation: 34, cadence: 0.48, phase: 2.1, riseRate: 0.0042 },
+    { id: 2, x: 0.45, y: 0.69, span: 0.19, width: 0.2, tunnelWidth: 0.11, elevation: 42, cadence: 0.64, phase: 4.3, riseRate: 0.0042 }
   ];
 
   platforms.length = 0;
@@ -221,7 +255,7 @@ function setupPlatforms(rect) {
       x: width * setting.x,
       y: height * setting.y,
       baseY: height * setting.y,
-      width: width * setting.width,
+      width: width * (stage >= 6 ? setting.tunnelWidth : setting.width),
       depth: Math.max(20, height * 0.045),
       baseX: width * setting.x,
       previousX: width * setting.x,
@@ -233,13 +267,45 @@ function setupPlatforms(rect) {
       platform.baseX - halfWidth - 6,
       width - platform.baseX - halfWidth - 6
     ));
-    platform.amplitude = Math.min(width * setting.span, maxAmplitude);
+    platform.amplitude = Math.min(width * setting.span * (stage >= 6 ? 0.82 : 1), maxAmplitude);
     platform.motionPhase = elapsed * platform.cadence + platform.phase;
     platform.x = platform.baseX + Math.sin(platform.motionPhase) * platform.amplitude;
     platform.y = platform.baseY - Math.min(stage3Elapsed, 70) * height * platform.riseRate;
     platform.previousX = platform.x;
     platform.previousY = platform.y;
     platforms.push(platform);
+  }
+
+  if (stage >= 6) {
+    const tunnelSegments = [
+      { x: 0.16, y: 0.29, width: 0.16, elevation: 32 },
+      { x: 0.5, y: 0.27, width: 0.15, elevation: 32 },
+      { x: 0.84, y: 0.29, width: 0.16, elevation: 32 }
+    ];
+    for (let index = 0; index < tunnelSegments.length; index++) {
+      const segment = tunnelSegments[index];
+      const x = width * segment.x;
+      const segmentWidth = width * segment.width;
+      platforms.push({
+        id: 3 + index,
+        tunnel: true,
+        x,
+        y: height * segment.y,
+        baseX: x,
+        baseY: height * segment.y,
+        width: segmentWidth,
+        depth: Math.max(17, height * 0.033),
+        elevation: segment.elevation,
+        cadence: 0,
+        phase: 0,
+        amplitude: 0,
+        motionPhase: 0,
+        previousX: x,
+        previousY: height * segment.y,
+        riseRate: 0,
+        surge: false
+      });
+    }
   }
 }
 
@@ -262,6 +328,7 @@ function resetGame() {
   stage3Elapsed = 0;
   stage4Elapsed = 0;
   stage5Elapsed = 0;
+  stage6Elapsed = 0;
   tempoShiftTimer = 0;
   stageTempoIndex = 0;
   electricCycle = -1;
@@ -271,6 +338,7 @@ function resetGame() {
   stageBanner.classList.add("hidden");
   stageBannerTime = 0;
   elapsed = 0;
+  setupPlatforms(rect);
   spawnTimer = 8;
   scoreValue.textContent = "0000";
   updateTempoFeedback();
@@ -333,8 +401,8 @@ function spawnOrb() {
 
 function randomHazardY(height) {
   if (stage < 3) return Math.random() * height;
-  const top = height * 0.24;
-  const dryLimit = Math.max(top, getWaterline(height) - height * 0.1);
+  const top = height * 0.13;
+  const dryLimit = Math.max(top, getWaterline(height) - height * 0.09);
   return top + Math.random() * (dryLimit - top);
 }
 
@@ -425,6 +493,7 @@ function update(dt) {
   else if (stage === 2 && elapsed >= 60) enterRisingWaterStage();
   else if (stage === 3 && stage3Elapsed >= 90) enterBrokenFlywheelStage();
   else if (stage === 4 && stage4Elapsed >= 45) enterElectricSurgeStage();
+  else if (stage === 5 && stage5Elapsed >= 40) enterFloodedTunnelStage();
   if (stage === 3) {
     stage3Elapsed += dt;
     tempoShiftTimer -= dt;
@@ -477,6 +546,21 @@ function update(dt) {
     } else {
       stageMetricLabel.textContent = "SAFE LIFT SWAP";
     }
+  } else if (stage === 6) {
+    stage6Elapsed += dt;
+    tempoShiftTimer -= dt;
+    if (tempoShiftTimer <= 0) {
+      stageTempoIndex = (stageTempoIndex + 1) % tunnelStageTempos.length;
+      targetTempo = tunnelStageTempos[stageTempoIndex];
+      targetTempoValue.textContent = targetTempo;
+      stageBannerTitle.textContent = "TUNNEL TEMPO SHIFT";
+      stageBannerMessage.textContent = `New target ${targetTempo} BPM. Keep to the narrow route.`;
+      stageBanner.classList.remove("hidden");
+      stageBannerTime = 3;
+      tempoShiftTimer = 9;
+      updateTempoFeedback();
+    }
+    stageMetricLabel.textContent = `SHIFT IN ${Math.ceil(tempoShiftTimer)}s`;
   }
   if (stageBannerTime > 0) {
     stageBannerTime -= dt;
@@ -685,6 +769,31 @@ function drawBackground(rect) {
   ctx.fillRect(width * 0.955, height * 0.1, width * 0.045, height * 0.9);
   ctx.fillStyle = "#1c2a30";
   ctx.fillRect(width * 0.045, height * 0.1, width * 0.91, height * 0.9);
+
+  if (stage >= 6) {
+    ctx.fillStyle = "#101b21";
+    ctx.fillRect(0, height * 0.1, width * 0.085, height * 0.9);
+    ctx.fillRect(width * 0.915, height * 0.1, width * 0.085, height * 0.9);
+    ctx.strokeStyle = "#61777a";
+    ctx.lineWidth = 5 * scale;
+    for (let rib = 0.12; rib < 0.95; rib += 0.2) {
+      ctx.beginPath();
+      ctx.moveTo(width * (rib - 0.1), height * 0.66);
+      ctx.quadraticCurveTo(width * rib, height * 0.06, width * (rib + 0.1), height * 0.66);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(201, 224, 214, 0.35)";
+      ctx.lineWidth = 1.2 * scale;
+      ctx.stroke();
+      ctx.strokeStyle = "#61777a";
+      ctx.lineWidth = 5 * scale;
+    }
+    ctx.fillStyle = "#22373d";
+    ctx.fillRect(width * 0.085, height * 0.13, width * 0.016, height * 0.52);
+    ctx.fillRect(width * 0.899, height * 0.13, width * 0.016, height * 0.52);
+    ctx.fillStyle = "#66dbe2";
+    ctx.fillRect(width * 0.089, height * 0.18, 3 * scale, height * 0.38);
+    ctx.fillRect(width * 0.908, height * 0.18, 3 * scale, height * 0.38);
+  }
 
   const wallLight = ctx.createLinearGradient(0, height * 0.1, 0, waterline);
   wallLight.addColorStop(0, "rgba(139, 171, 174, 0.16)");
@@ -993,7 +1102,7 @@ function drawBackground(rect) {
   }
 
   const water = ctx.createLinearGradient(0, waterline, 0, height);
-  water.addColorStop(0, "rgba(34, 156, 169, 0.8)");
+  water.addColorStop(0, stage >= 6 ? "rgba(29, 169, 190, 0.88)" : "rgba(34, 156, 169, 0.8)");
   water.addColorStop(0.18, "rgba(16, 105, 127, 0.89)");
   water.addColorStop(1, "rgba(5, 37, 54, 0.98)");
   ctx.fillStyle = water;
@@ -1056,12 +1165,12 @@ function drawMovingPlatforms(rect) {
     ctx.fillStyle = "#18272c";
     ctx.fillRect(left, top + platform.depth - 2 * scale, platform.width, thickness);
 
-    ctx.fillStyle = "#647a7b";
+    ctx.fillStyle = platform.tunnel ? "#466d72" : "#647a7b";
     ctx.fillRect(left, top, platform.width, platform.depth);
     ctx.fillStyle = "#91a29a";
     ctx.fillRect(left, top, platform.width, 3 * scale);
 
-    ctx.fillStyle = platform.surge ? "#ff704d" : "#e0ae54";
+    ctx.fillStyle = platform.surge ? "#ff704d" : platform.tunnel ? "#66dbe2" : "#e0ae54";
     for (let stripe = 0; stripe < platform.width; stripe += 27 * scale) {
       ctx.beginPath();
       ctx.moveTo(left + stripe, top + platform.depth);
@@ -1078,6 +1187,14 @@ function drawMovingPlatforms(rect) {
     ctx.moveTo(left + 8 * scale, top + platform.depth * 0.48);
     ctx.lineTo(left + platform.width - 8 * scale, top + platform.depth * 0.48);
     ctx.stroke();
+    if (platform.tunnel) {
+      ctx.strokeStyle = "rgba(102, 219, 226, 0.8)";
+      ctx.lineWidth = 1.5 * scale;
+      ctx.beginPath();
+      ctx.moveTo(left + 3 * scale, top + platform.depth - 2 * scale);
+      ctx.lineTo(left + platform.width - 3 * scale, top + platform.depth - 2 * scale);
+      ctx.stroke();
+    }
     if (platform.surge) {
       ctx.strokeStyle = "rgba(255, 112, 77, 0.9)";
       ctx.lineWidth = 2 * scale;
@@ -1087,7 +1204,8 @@ function drawMovingPlatforms(rect) {
     ctx.fillStyle = "#142329";
     ctx.font = `${Math.max(7, 8 * scale)}px "DM Mono", monospace`;
     ctx.textAlign = "center";
-    ctx.fillText(`LIFT 0${platform.id + 1}`, platform.x, top + platform.depth * 0.42);
+    ctx.fillText(platform.tunnel ? `TUNNEL 0${platform.id - 2}` : `LIFT 0${platform.id + 1}`,
+      platform.x, top + platform.depth * 0.42);
   }
 }
 
