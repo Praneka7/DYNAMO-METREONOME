@@ -310,6 +310,15 @@ canvas {
   letter-spacing: 0.14em;
 }
 
+.stage-banner.level-unlock {
+  border-color: rgba(119, 228, 196, 0.72);
+  box-shadow: 0 0 24px rgba(119, 228, 196, 0.14);
+}
+
+.stage-banner.level-unlock strong {
+  color: #77e4c4;
+}
+
 .stage-banner span {
   color: rgba(237, 241, 216, 0.72);
   font: 500 9px "DM Mono", monospace;
@@ -344,6 +353,48 @@ canvas {
 .overlay-panel {
   min-width: 340px;
   text-align: center;
+}
+
+.level-title {
+  font-size: clamp(46px, 8vw, 78px);
+}
+
+.level-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: min(320px, 100%);
+  margin: 0 auto 17px;
+  color: rgba(237, 241, 216, 0.62);
+  font: 500 9px "DM Mono", monospace;
+  letter-spacing: 0.12em;
+  text-align: left;
+}
+
+.level-picker select {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid rgba(147, 184, 176, 0.42);
+  border-radius: 2px;
+  color: var(--paper);
+  background: #101c22;
+  font: 500 10px "DM Mono", monospace;
+}
+
+.level-picker select:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
+.level-picker select option:disabled {
+  color: rgba(237, 241, 216, 0.4);
+}
+
+.level-picker small {
+  color: var(--cyan);
+  font-size: 8px;
+  text-align: right;
 }
 
 .overlay-panel.compact {
@@ -423,6 +474,45 @@ h2 {
 .primary-button:hover {
   transform: translate(-2px, -2px);
   box-shadow: 7px 7px 0 rgba(102, 219, 226, 0.28);
+}
+
+.secondary-button {
+  display: block;
+  min-width: 172px;
+  height: 38px;
+  margin: 14px auto 0;
+  border: 1px solid rgba(237, 241, 216, 0.28);
+  border-radius: 2px;
+  color: var(--paper);
+  background: rgba(8, 20, 25, 0.6);
+  cursor: pointer;
+  font: 700 10px "Chakra Petch", sans-serif;
+  letter-spacing: 0.14em;
+}
+
+.secondary-button:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+#gameOverOverlay.victory {
+  background: radial-gradient(circle, rgba(20, 72, 72, 0.72), rgba(5, 13, 17, 0.84));
+}
+
+#gameOverOverlay.victory .overlay-panel {
+  padding: 30px 24px;
+  border: 1px solid rgba(119, 228, 196, 0.55);
+  background: rgba(8, 24, 28, 0.94);
+  box-shadow: 0 0 50px rgba(102, 219, 226, 0.14);
+}
+
+#gameOverOverlay.victory .eyebrow,
+#gameOverOverlay.victory h2 {
+  color: #77e4c4;
+}
+
+#gameOverOverlay.victory h2 {
+  font-size: clamp(28px, 6vw, 42px);
 }
 
 .mobile-controls {

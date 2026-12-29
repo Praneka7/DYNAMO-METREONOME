@@ -10,6 +10,8 @@ const pauseOverlay = document.getElementById("pauseOverlay");
 const gameOverOverlay = document.getElementById("gameOverOverlay");
 const gameOverEyebrow = gameOverOverlay.querySelector(".eyebrow");
 const startButton = document.getElementById("startButton");
+const startEyebrow = startOverlay.querySelector(".eyebrow");
+const startTitle = startOverlay.querySelector("h1");
 const restartButton = document.getElementById("restartButton");
 const resumeButton = document.getElementById("resumeButton");
 const pauseButton = document.getElementById("pauseButton");
@@ -25,6 +27,20 @@ const stageMetricLabel = document.getElementById("stageMetricLabel");
 const stageBanner = document.getElementById("stageBanner");
 const stageBannerTitle = document.getElementById("stageBannerTitle");
 const stageBannerMessage = document.getElementById("stageBannerMessage");
+const levelPicker = document.createElement("label");
+levelPicker.className = "level-picker";
+const levelPickerCaption = document.createElement("span");
+levelPickerCaption.textContent = "SELECT A LEVEL";
+const levelPickerSelect = document.createElement("select");
+levelPickerSelect.setAttribute("aria-label", "Select an unlocked level");
+const levelPickerStatus = document.createElement("small");
+levelPicker.append(levelPickerCaption, levelPickerSelect, levelPickerStatus);
+startOverlay.querySelector(".overlay-panel").insertBefore(levelPicker, startButton);
+const levelSelectButton = document.createElement("button");
+levelSelectButton.className = "secondary-button";
+levelSelectButton.type = "button";
+levelSelectButton.textContent = "LEVEL SELECT";
+restartButton.parentElement.appendChild(levelSelectButton);
 const survivalProgress = document.createElement("div");
 survivalProgress.className = "survival-progress";
 const survivalProgressHeading = document.createElement("div");
@@ -66,6 +82,7 @@ const platforms = [];
 let orbs = [];
 
 let state = "start";
+let pendingUnlockedLevel = 0;
 let score = 0;
 let best = Number(localStorage.getItem("neonDriftBest") || 0);
 let elapsed = 0;
@@ -94,11 +111,30 @@ const torqueStormTempos = [96, 60, 88, 68, 92, 74];
 const mechanicalChaosTempos = [96, 60, 88, 66, 94, 72, 82];
 const finalStageTempos = [96, 58, 86, 64, 92, 72, 52, 84];
 const stageSurvivalDurations = [30, 30, 90, 45, 40, 35, 40, 40, 45, 60];
+const stageStartTimes = [0, 30, 60, 150, 195, 235, 270, 310, 350, 395];
+const levelNames = [
+  { first: "CALM", second: "INTAKE", name: "Calm Intake" },
+  { first: "MULTI-NODE", second: "ARRAY", name: "Multi-node Array" },
+  { first: "RISING", second: "WATER", name: "Rising Water" },
+  { first: "BROKEN", second: "FLYWHEEL", name: "Broken Flywheel" },
+  { first: "ELECTRIC", second: "SURGE", name: "Electric Surge" },
+  { first: "FLOODED", second: "TUNNELS", name: "Flooded Tunnels" },
+  { first: "SHADOW", second: "CHASE", name: "Shadow Chase" },
+  { first: "TORQUE", second: "STORM", name: "Torque Storm" },
+  { first: "MECHANICAL", second: "CHAOS", name: "Mechanical Chaos" },
+  { first: "FINAL", second: "TURBINE", name: "Final Turbine" }
+];
+const storedUnlockedStage = Number(localStorage.getItem("neonDriftUnlockedStage"));
+let highestUnlockedStage = Number.isInteger(storedUnlockedStage)
+  ? Math.max(1, Math.min(levelNames.length, storedUnlockedStage))
+  : 1;
+let selectedLevel = 1;
 let spawnTimer = 0;
 let lastTime = performance.now();
 
 bestValue.textContent = formatScore(best);
 targetTempoValue.textContent = targetTempo;
+refreshLevelPicker();
 updateSurvivalProgress();
 
 function formatScore(value) {
@@ -137,6 +173,37 @@ function updateTempoFeedback() {
   }
 }
 
+function refreshLevelPicker(rebuildOptions = true) {
+  selectedLevel = Math.min(selectedLevel, highestUnlockedStage);
+  if (rebuildOptions) {
+    levelPickerSelect.replaceChildren();
+    for (let level = 1; level <= levelNames.length; level++) {
+      const option = document.createElement("option");
+      const number = String(level).padStart(2, "0");
+      option.value = String(level);
+      option.disabled = level > highestUnlockedStage;
+      option.textContent = `LEVEL ${number} · ${levelNames[level - 1].name}` +
+        (option.disabled ? " · LOCKED" : "");
+      levelPickerSelect.appendChild(option);
+    }
+  }
+  levelPickerSelect.value = String(selectedLevel);
+  levelPickerStatus.textContent = `${highestUnlockedStage} OF ${levelNames.length} LEVELS UNLOCKED`;
+  startEyebrow.textContent = selectedLevel === 1
+    ? "BEGINNER STAGE · 01"
+    : `UNLOCKED STAGE · ${String(selectedLevel).padStart(2, "0")}`;
+  const [firstLine, secondLine] = levelNames[selectedLevel - 1]
+    ? [levelNames[selectedLevel - 1].first, levelNames[selectedLevel - 1].second]
+    : [levelNames[0].first, levelNames[0].second];
+  const emphasis = document.createElement("em");
+  emphasis.textContent = secondLine;
+  startTitle.replaceChildren(document.createTextNode(firstLine), document.createElement("br"), emphasis);
+  startTitle.classList.add("level-title");
+  startButton.textContent = selectedLevel === 1
+    ? "START CALM STAGE"
+    : `START LEVEL ${String(selectedLevel).padStart(2, "0")}`;
+}
+
 function updateSurvivalProgress() {
   let stageElapsed = 0;
   switch (stage) {
@@ -155,10 +222,13 @@ function updateSurvivalProgress() {
   const duration = stageSurvivalDurations[stage - 1] || stageSurvivalDurations[0];
   const survived = Math.max(0, Math.min(stageElapsed, duration));
   const percent = Math.round(survived / duration * 100);
+  survivalProgressLabel.textContent =
+    `LEVEL ${String(stage).padStart(2, "0")} · UNLOCKED ${highestUnlockedStage}/${levelNames.length}`;
   survivalProgressValue.textContent = `${Math.floor(survived)}s / ${duration}s`;
   survivalProgressFill.style.width = `${percent}%`;
   survivalProgressBar.setAttribute("aria-valuenow", String(percent));
-  survivalProgressBar.setAttribute("aria-valuetext", `Level ${stage}: ${percent}% survival progress`);
+  survivalProgressBar.setAttribute("aria-valuetext",
+    `Level ${stage}: ${percent}% survival progress, ${highestUnlockedStage} of ${levelNames.length} levels unlocked`);
 }
 
 function getWaterline(height) {
@@ -509,6 +579,7 @@ function resetGame() {
   particles.length = 0;
   orbs = [];
   score = 0;
+  pendingUnlockedLevel = 0;
   tempoBonusEarned = false;
   stage = 1;
   targetTempo = 78;
@@ -527,6 +598,7 @@ function resetGame() {
   stageMetricLabel.textContent = "WINDOW ±4 BPM";
   targetTempoValue.textContent = targetTempo;
   stageBanner.classList.add("hidden");
+  stageBanner.classList.remove("level-unlock");
   stageBannerTime = 0;
   elapsed = 0;
   playerHistory.push({ x: player.x, y: player.y, time: elapsed });
@@ -537,15 +609,70 @@ function resetGame() {
   spawnOrb();
 }
 
+function startSelectedLevel(levelNumber) {
+  const stageEntrances = [
+    enterMultiNodeStage,
+    enterRisingWaterStage,
+    enterBrokenFlywheelStage,
+    enterElectricSurgeStage,
+    enterFloodedTunnelStage,
+    enterShadowChaseStage,
+    enterTorqueStormStage,
+    enterMechanicalChaosStage,
+    enterFinalTurbineStage
+  ];
+
+  for (let level = 2; level <= levelNumber; level++) {
+    stageEntrances[level - 2]();
+  }
+
+  elapsed = stageStartTimes[levelNumber - 1];
+  stage3Elapsed = levelNumber >= 4 ? 90 : 0;
+  stage4Elapsed = levelNumber >= 5 ? 45 : 0;
+  stage5Elapsed = levelNumber >= 6 ? 40 : 0;
+  stage6Elapsed = levelNumber >= 7 ? 35 : 0;
+  stage7Elapsed = levelNumber >= 8 ? 40 : 0;
+  stage8Elapsed = levelNumber >= 9 ? 40 : 0;
+  stage9Elapsed = levelNumber >= 10 ? 45 : 0;
+  playerHistory.length = 0;
+  playerHistory.push({ x: player.x, y: player.y, time: elapsed });
+  setupPlatforms(canvas.getBoundingClientRect());
+  updateSurvivalProgress();
+}
+
 function startGame() {
+  const levelToStart = selectedLevel;
   resetGame();
+  if (levelToStart > 1) startSelectedLevel(levelToStart);
   state = "playing";
   startOverlay.classList.add("hidden");
   gameOverOverlay.classList.add("hidden");
+  gameOverOverlay.classList.remove("victory");
   pauseOverlay.classList.add("hidden");
   pauseButton.textContent = "II";
   lastTime = performance.now();
   updateTempoFeedback();
+}
+
+function unlockNextLevel(nextLevel) {
+  if (nextLevel > levelNames.length || nextLevel <= highestUnlockedStage) return false;
+  highestUnlockedStage = nextLevel;
+  localStorage.setItem("neonDriftUnlockedStage", String(highestUnlockedStage));
+  refreshLevelPicker();
+  return true;
+}
+
+function transitionToNextLevel(enterNextLevel) {
+  const completedLevel = stage;
+  const nextLevel = completedLevel + 1;
+  const newlyUnlocked = unlockNextLevel(nextLevel);
+  enterNextLevel();
+  selectedLevel = nextLevel;
+  refreshLevelPicker();
+
+  if (newlyUnlocked) {
+    pendingUnlockedLevel = nextLevel;
+  }
 }
 
 function togglePause() {
@@ -572,8 +699,15 @@ function jump() {
 function endGame(reason = "System overload", completed = false) {
   state = "gameover";
   gameOverTitle.textContent = reason;
-  gameOverEyebrow.textContent = completed ? "SURVIVAL COMPLETE" : "RUN OVER";
-  restartButton.textContent = completed ? "RUN AGAIN" : "TRY AGAIN";
+  selectedLevel = stage;
+  refreshLevelPicker();
+  gameOverOverlay.classList.toggle("victory", completed);
+  gameOverEyebrow.textContent = completed
+    ? "ALL LEVELS COMPLETE"
+    : `GAME OVER · LEVEL ${String(stage).padStart(2, "0")}`;
+  restartButton.textContent = completed
+    ? "REPLAY FINAL LEVEL"
+    : `RETRY LEVEL ${String(stage).padStart(2, "0")}`;
   if (score > best) {
     best = Math.floor(score);
     localStorage.setItem("neonDriftBest", best);
@@ -746,15 +880,15 @@ function burst(x, y, color, count = 12) {
 function update(dt) {
   const rect = canvas.getBoundingClientRect();
   elapsed += dt;
-  if (stage === 1 && elapsed >= 30) enterMultiNodeStage();
-  else if (stage === 2 && elapsed >= 60) enterRisingWaterStage();
-  else if (stage === 3 && stage3Elapsed >= 90) enterBrokenFlywheelStage();
-  else if (stage === 4 && stage4Elapsed >= 45) enterElectricSurgeStage();
-  else if (stage === 5 && stage5Elapsed >= 40) enterFloodedTunnelStage();
-  else if (stage === 6 && stage6Elapsed >= 35) enterShadowChaseStage();
-  else if (stage === 7 && stage7Elapsed >= 40) enterTorqueStormStage();
-  else if (stage === 8 && stage8Elapsed >= 40) enterMechanicalChaosStage();
-  else if (stage === 9 && stage9Elapsed >= 45) enterFinalTurbineStage();
+  if (stage === 1 && elapsed >= 30) transitionToNextLevel(enterMultiNodeStage);
+  else if (stage === 2 && elapsed >= 60) transitionToNextLevel(enterRisingWaterStage);
+  else if (stage === 3 && stage3Elapsed >= 90) transitionToNextLevel(enterBrokenFlywheelStage);
+  else if (stage === 4 && stage4Elapsed >= 45) transitionToNextLevel(enterElectricSurgeStage);
+  else if (stage === 5 && stage5Elapsed >= 40) transitionToNextLevel(enterFloodedTunnelStage);
+  else if (stage === 6 && stage6Elapsed >= 35) transitionToNextLevel(enterShadowChaseStage);
+  else if (stage === 7 && stage7Elapsed >= 40) transitionToNextLevel(enterTorqueStormStage);
+  else if (stage === 8 && stage8Elapsed >= 40) transitionToNextLevel(enterMechanicalChaosStage);
+  else if (stage === 9 && stage9Elapsed >= 45) transitionToNextLevel(enterFinalTurbineStage);
   if (stage === 3) {
     stage3Elapsed += dt;
     tempoShiftTimer -= dt;
@@ -906,10 +1040,23 @@ function update(dt) {
       stageMetricLabel.textContent = `SURVIVE ${Math.ceil(60 - stage10Elapsed)}s`;
     }
   }
+  if (pendingUnlockedLevel > 0) {
+    const completedLevel = pendingUnlockedLevel - 1;
+    stageBannerTitle.textContent = `LEVEL ${String(completedLevel).padStart(2, "0")} COMPLETE`;
+    stageBannerMessage.textContent =
+      `LEVEL ${String(pendingUnlockedLevel).padStart(2, "0")} UNLOCKED · ${levelNames[pendingUnlockedLevel - 1].name}`;
+    stageBanner.classList.add("level-unlock");
+    stageBanner.classList.remove("hidden");
+    stageBannerTime = 5;
+    pendingUnlockedLevel = 0;
+  }
   updateSurvivalProgress();
   if (stageBannerTime > 0) {
     stageBannerTime -= dt;
-    if (stageBannerTime <= 0) stageBanner.classList.add("hidden");
+    if (stageBannerTime <= 0) {
+      stageBanner.classList.add("hidden");
+      stageBanner.classList.remove("level-unlock");
+    }
   }
   score += dt * 10;
   scoreValue.textContent = formatScore(score);
@@ -2057,6 +2204,17 @@ document.querySelector('[data-action="jump"]').addEventListener("pointerdown", (
   jump();
 });
 
+levelPickerSelect.addEventListener("change", () => {
+  selectedLevel = Number(levelPickerSelect.value);
+  refreshLevelPicker(false);
+});
+levelSelectButton.addEventListener("click", () => {
+  state = "start";
+  gameOverOverlay.classList.add("hidden");
+  gameOverOverlay.classList.remove("victory");
+  startOverlay.classList.remove("hidden");
+  refreshLevelPicker();
+});
 startButton.addEventListener("click", startGame);
 restartButton.addEventListener("click", startGame);
 resumeButton.addEventListener("click", togglePause);
